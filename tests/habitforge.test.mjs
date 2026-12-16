@@ -402,3 +402,116 @@ test("advanced insights summarize across habits and handle empty state", () => {
   assert.ok(ins.mostConsistentHabit.length > 0);
   assert.equal(Core.advancedInsights(Core.normalizeState({ habits: [] })), null);
 });
+
+test("grace days forgive consecutive misses and replenish on completion", () => {
+  const grace = habit({ graceDays: 1, startDate: "2026-01-01" });
+  // done, miss, done, miss, done: each single miss is forgiven
+  const hist = days([["2026-01-01", 1], ["2026-01-03", 1], ["2026-01-05", 1]]);
+  assert.equal(Core.streakInfo(grace, hist, "2026-01-06").current, 3);
+  assert.equal(Core.streakInfo(grace, hist, "2026-01-06").best, 3);
+  // two consecutive misses still break it
+  const broken = days([["2026-01-01", 1], ["2026-01-04", 1]]);
+  assert.equal(Core.streakInfo(grace, broken, "2026-01-05").current, 1);
+});
+
+test("weekly habits are judged by the week, not the day", () => {
+  const weekly = habit({ schedule: "weekly", weeklyTarget: 3, startDate: "2025-12-29" }); // Monday
+  const hist = {};
+  for (let w = 0; w < 5; w++) for (const off of [0, 2, 4])
+    hist[Core.addDays("2025-12-29", w * 7 + off)] = done();
+  const st = Core.stats(weekly, hist, "2026-02-01"); // Sunday, 5 perfect weeks
+  assert.equal(st.rate7, 100);
+  assert.ok(st.rate30 >= 90, `weekly rate30 ${st.rate30} (rolling window vs expected completions)`);
+  assert.ok(st.strength > 50, `weekly strength ${st.strength}`);
+  const state = Core.normalizeState({ habits: [{ ...weekly }], checkins: { h1: hist } });
+  const summary = Core.todaySummary(state, "2026-02-01");
+  assert.equal(summary.counted, 0); // target met: not counted against today
+  assert.equal(summary.ratio, 1);
+  assert.equal(Core.weekProgress(weekly, hist, "2026-02-01").met, true);
+  // heatmap: empty weekly days are neutral, not scheduled misses
+  const levels = Object.fromEntries(Core.heatmap(weekly, hist, "2026-02-01", 2, 1).flat().map((c) => [c.key, c.level]));
+  assert.equal(levels["2026-01-27"], 0);
+  // no reminder once the weekly target is met
+  const remState = Core.normalizeState({
+    habits: [{ id: "w", name: "W", schedule: "weekly", weeklyTarget: 1, reminderTime: "07:00", startDate: "2026-01-05" }],
+    checkins: { w: { "2026-01-05": done() } }
+  });
+  assert.deepEqual(Core.remindersDue(remState, new Date(2026, 0, 7, 8, 0), {}), []);
+});
+
+test("stats exclude future entries and never round up to 100", () => {
+  const h = habit({ startDate: "2026-01-01" });
+  const hist = { "2026-01-01": done(), "2027-01-01": done(), "2025-12-31": done() };
+  assert.equal(Core.stats(h, hist, "2026-01-02").totalDone, 1);
+  const almost = {};
+  for (let i = 0; i < 90; i++) if (i !== 45) almost[Core.addDays("2026-01-01", i)] = done();
+  assert.equal(Core.stats(h, almost, "2026-03-31").rate90, 99);
+});
+
+test("import preview summary, merge, daily notes, compact round trip", () => {
+  const cur = Core.normalizeState({
+    habits: [{ id: "a", name: "A", startDate: "2026-01-01" }],
+    checkins: { a: { "2026-01-01": { status: "partial", value: 1, note: "old", updatedAt: 100 } } },
+    dailyNotes: { "2026-01-01": "current note" }
+  });
+  const imp = Core.normalizeState({
+    habits: [{ id: "a", name: "A renamed", startDate: "2026-01-01" }, { id: "b", name: "B", startDate: "2026-01-01" }],
+    checkins: {
+      a: { "2026-01-01": { status: "done", value: 1, note: "newer", updatedAt: 200 } },
+      b: { "2026-01-02": done() }
+    },
+    goals: [{ id: "g1", title: "Goal", habitId: "b" }],
+    dailyNotes: { "2026-01-01": "imported note", "2026-01-02": "other day" }
+  });
+  const summary = Core.importSummary(imp);
+  assert.deepEqual([summary.habits, summary.checkins, summary.goals, summary.dailyNotes], [2, 2, 1, 2]);
+  assert.equal(summary.earliest, "2026-01-01");
+  const merged = Core.mergeStates(cur, imp);
+  assert.equal(merged.habits.length, 2);
+  assert.equal(merged.habits.find((x) => x.id === "a").name, "A"); // current definition kept
+  assert.equal(merged.checkins.a["2026-01-01"].note, "newer"); // newer check-in wins
+  assert.equal(merged.dailyNotes["2026-01-01"], "current note");
+  assert.equal(merged.dailyNotes["2026-01-02"], "other day");
+  // compact serialize/export round trips, legacy object form still imports
+  const back = Core.deserializeState(Core.serializeState(merged));
+  assert.equal(back.checkins.a["2026-01-01"].status, "done");
+  assert.equal(Core.parseImport(JSON.stringify(Core.exportState(merged))).habits.length, 2);
+  const legacy = Core.parseImport(JSON.stringify({
+    habits: [{ id: "h", name: "Old", startDate: "2026-01-01" }],
+    checkins: { h: { "2026-01-01": { status: "done", value: 1 } } }
+  }));
+  assert.equal(legacy.checkins.h["2026-01-01"].status, "done");
+  assert.throws(() => Core.parseImport(JSON.stringify({ version: 99, data: { habits: [{ name: "x" }] } })),
+    /newer HabitForge/);
+});
+
+test("reminder snooze/dismiss state and hostile ids and CSV formulas", () => {
+  const state = Core.normalizeState({
+    habits: [{ id: "a", name: "A", reminderTime: "07:30", startDate: "2026-01-01" }]
+  });
+  const now = new Date(2026, 0, 5, 8, 0);
+  assert.equal(Core.remindersDue(state, now, {}).length, 1);
+  assert.deepEqual(Core.remindersDue(state, now, { a: { date: "2026-01-05", until: now.getTime() + 3600000 } }), []);
+  assert.equal(Core.remindersDue(state, now, { a: { date: "2026-01-05", until: now.getTime() - 1000 } }).length, 1);
+  assert.deepEqual(Core.remindersDue(state, now, { a: { date: "2026-01-05", dismissed: true } }), []);
+  const hostile = Core.normalizeState({
+    habits: [{ id: "__proto__", name: "Evil", startDate: "2026-01-01" }],
+    checkins: { "__proto__": { "2026-01-01": done() } }
+  });
+  assert.notEqual(hostile.habits[0].id, "__proto__");
+  assert.equal({}.polluted, undefined);
+  const csv = Core.exportCsv(Core.normalizeState({
+    habits: [{ id: "h", name: "=2+2", startDate: "2026-01-01" }],
+    checkins: { h: { "2026-01-01": { status: "done", value: 1, note: "@cmd" } } }
+  }));
+  assert.match(csv, /"'=2\+2"/);
+  assert.match(csv, /"'@cmd"/);
+});
+
+test("templates are valid habit drafts", () => {
+  assert.ok(Core.TEMPLATES.length >= 5);
+  for (const t of Core.TEMPLATES) {
+    const clean = Core.normalizeHabit({ ...t, startDate: "2026-01-01" }, new Set());
+    assert.ok(clean && clean.name === t.name, t.name);
+  }
+});

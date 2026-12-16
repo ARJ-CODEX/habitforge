@@ -5,17 +5,26 @@
   root.HabitForgeCore = api;
 })(typeof self !== "undefined" ? self : this, function () {
   "use strict";
-  const VERSION = 1;
+  const VERSION = 2;
   const LIMITS = Object.freeze({
     habits: 200, goals: 100, categories: 50, checkinsPerHabit: 3650,
-    name: 80, category: 40, unit: 24, note: 280, cue: 160,
-    importBytes: 2_000_000, targetMax: 100000, graceMax: 7
+    name: 80, category: 40, unit: 24, note: 280, cue: 160, dailyNote: 500, dailyNotes: 3650,
+    importBytes: 20_000_000, targetMax: 100000, graceMax: 7
   });
   const TYPES = ["binary", "count", "duration", "avoid"];
   const SCHEDULES = ["daily", "weekdays", "weekly", "interval"];
   const STATUSES = ["done", "partial", "rest", "skip"];
   const MILESTONES = [3, 7, 14, 21, 30, 50, 66, 100, 180, 365];
   const DEFAULT_CATEGORIES = ["Health", "Mind", "Work", "Home", "Learning", "Fitness", "Other"];
+  /* Starter templates: one tap fills the editor; everything stays editable. */
+  const TEMPLATES = Object.freeze([
+    { name: "Read 20 minutes", type: "duration", schedule: "daily", target: 20, unit: "minutes", category: "Learning", cue: "After dinner" },
+    { name: "Walk 8000 steps", type: "count", schedule: "weekdays", weekdays: [1, 2, 3, 4, 5], target: 8000, unit: "steps", category: "Fitness", cue: "After lunch" },
+    { name: "Meditate", type: "binary", schedule: "weekly", weeklyTarget: 3, category: "Mind", cue: "After waking up" },
+    { name: "Drink 8 glasses of water", type: "count", schedule: "daily", target: 8, unit: "glasses", category: "Health", cue: "With each meal" },
+    { name: "No added sugar", type: "avoid", schedule: "daily", category: "Health", cue: "At meals" },
+    { name: "Practice a language", type: "duration", schedule: "weekly", weeklyTarget: 4, target: 15, unit: "minutes", category: "Learning", cue: "After breakfast" }
+  ]);
 
   /* ---------- Plans, entitlements, and support configuration ----------
      Free is the complete habit tracker: every feature that shipped free
@@ -126,21 +135,45 @@
 
   /* ---------- Civil-date math (timezone-safe: keys are local calendar dates) ---------- */
   const pad = (n) => String(n).padStart(2, "0");
+  /* Integer civil-date arithmetic (days-from-civil): no Date objects in hot
+     loops, so years of history across many habits stay fast, and DST or
+     timezone can never shift a calendar date. */
+  function daysFromCivil(y, m, d) {
+    y -= m <= 2 ? 1 : 0;
+    const era = Math.floor(y / 400);
+    const yoe = y - era * 400;
+    const mp = (m + 9) % 12;
+    const doy = Math.floor((153 * mp + 2) / 5) + d - 1;
+    const doe = yoe * 365 + Math.floor(yoe / 4) - Math.floor(yoe / 100) + doy;
+    return era * 146097 + doe - 719468;
+  }
+  function civilFromDays(z) {
+    z += 719468;
+    const era = Math.floor(z / 146097);
+    const doe = z - era * 146097;
+    const yoe = Math.floor((doe - Math.floor(doe / 1460) + Math.floor(doe / 36524) - Math.floor(doe / 146096)) / 365);
+    const y = yoe + era * 400;
+    const doy = doe - (365 * yoe + Math.floor(yoe / 4) - Math.floor(yoe / 100));
+    const mp = Math.floor((5 * doy + 2) / 153);
+    const d = doy - Math.floor((153 * mp + 2) / 5) + 1;
+    const m = mp + (mp < 10 ? 3 : -9);
+    return [m <= 2 ? y + 1 : y, m, d];
+  }
+  const keyToDays = (key) => daysFromCivil(+key.slice(0, 4), +key.slice(5, 7), +key.slice(8, 10));
+  const daysToKey = (z) => { const [y, m, d] = civilFromDays(z); return `${y}-${pad(m)}-${pad(d)}`; };
   function isDateKey(s) {
     if (typeof s !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(s)) return false;
-    const [y, m, d] = s.split("-").map(Number);
+    const y = +s.slice(0, 4), m = +s.slice(5, 7), d = +s.slice(8, 10);
     if (m < 1 || m > 12 || d < 1 || d > 31) return false;
-    const dt = new Date(Date.UTC(y, m - 1, d));
-    return dt.getUTCFullYear() === y && dt.getUTCMonth() === m - 1 && dt.getUTCDate() === d;
+    const [yy, mm, dd] = civilFromDays(daysFromCivil(y, m, d));
+    return yy === y && mm === m && dd === d;
   }
   function todayKey(now = new Date()) {
     return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
   }
-  function toUTC(key) { const [y, m, d] = key.split("-").map(Number); return Date.UTC(y, m - 1, d); }
-  function fromUTC(ms) { const d = new Date(ms); return `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())}`; }
-  function addDays(key, n) { return fromUTC(toUTC(key) + n * 86400000); }
-  function diffDays(a, b) { return Math.round((toUTC(a) - toUTC(b)) / 86400000); }
-  function weekday(key) { return new Date(toUTC(key)).getUTCDay(); } // 0=Sunday
+  function addDays(key, n) { return daysToKey(keyToDays(key) + n); }
+  function diffDays(a, b) { return keyToDays(a) - keyToDays(b); }
+  function weekday(key) { return ((keyToDays(key) + 4) % 7 + 7) % 7; } // 1970-01-01 = Thursday; 0=Sunday
   function weekStartKey(key, weekStartsOn = 1) {
     const delta = (weekday(key) - weekStartsOn + 7) % 7;
     return addDays(key, -delta);
@@ -158,7 +191,9 @@
 
   /* ---------- Sanitizers (hostile input) ---------- */
   const str = (v, max, fallback = "") =>
-    typeof v === "string" ? v.replace(/[\u0000-\u001f\u007f]/g, " ").trim().slice(0, max) || fallback : fallback;
+    typeof v === "string"
+      ? Array.from(v.replace(/[\u0000-\u001f\u007f]/g, " ").trim()).slice(0, max).join("") || fallback
+      : fallback;
   const num = (v, min, max, fallback) => {
     const n = typeof v === "number" ? v : Number(v);
     return Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : fallback;
@@ -174,7 +209,8 @@
     return `${prefix}_${Date.now().toString(36)}${counter.toString(36)}${rand}`.slice(0, 40);
   }
   const cleanId = (v, prefix) =>
-    typeof v === "string" && /^[A-Za-z0-9_-]{1,40}$/.test(v) ? v : uid(prefix);
+    typeof v === "string" && /^[A-Za-z0-9_-]{1,40}$/.test(v) &&
+    !["__proto__", "constructor", "prototype"].includes(v) ? v : uid(prefix);
   const cleanTime = (v) =>
     typeof v === "string" && /^([01]\d|2[0-3]):[0-5]\d$/.test(v) ? v : "";
 
@@ -213,18 +249,36 @@
     const out = {};
     if (!raw || typeof raw !== "object" || Array.isArray(raw)) return out;
     for (const [habitId, days] of Object.entries(raw)) {
-      if (!habitIds.has(habitId) || !days || typeof days !== "object" || Array.isArray(days)) continue;
+      if (!habitIds.has(habitId) || !days || typeof days !== "object") continue;
       const clean = {};
-      const keys = Object.keys(days).filter(isDateKey).sort().slice(-LIMITS.checkinsPerHabit);
-      for (const key of keys) {
-        const c = days[key];
+      // Compact rows [date, statusCode, value?, note?, updatedAt?] from
+      // serializeState/exportState, or the legacy {date: entry} object.
+      const entries = Array.isArray(days)
+        ? days.filter((r) => Array.isArray(r) &&
+              (isDateKey(r[0]) || (Number.isInteger(r[0]) && r[0] > -100000 && r[0] < 200000)))
+            .map((r) => [typeof r[0] === "number" ? daysToKey(r[0]) : r[0], {
+              status: { d: "done", p: "partial", r: "rest", s: "skip" }[r[1]] || r[1],
+              value: r[2], note: r[3],
+              // compact rows store updatedAt as a day number (merge ordering
+              // only needs day precision); legacy rows may carry epoch ms
+              updatedAt: typeof r[4] === "number" && r[4] < 100000 ? r[4] * 86400000 : r[4]
+            }])
+        : Object.keys(days).filter(isDateKey).map((k) => [k, days[k]]);
+      let sorted = true;
+      for (let i = 1; i < entries.length; i++) if (entries[i][0] < entries[i - 1][0]) { sorted = false; break; }
+      if (!sorted) entries.sort((a, b) => (a[0] < b[0] ? -1 : 1));
+      for (const [key, c] of entries.slice(-LIMITS.checkinsPerHabit)) {
         if (!c || typeof c !== "object" || Array.isArray(c)) continue;
         const status = STATUSES.includes(c.status) ? c.status : "done";
         clean[key] = {
           status,
-          value: num(c.value, 0, LIMITS.targetMax, status === "done" ? 1 : 0),
-          note: str(c.note, LIMITS.note),
-          updatedAt: int(c.updatedAt, 0, 4102444800000, 0)
+          value: typeof c.value === "number" && Number.isFinite(c.value)
+            ? Math.min(LIMITS.targetMax, Math.max(0, c.value))
+            : num(c.value, 0, LIMITS.targetMax, status === "done" ? 1 : 0),
+          note: typeof c.note === "string" && c.note.length <= LIMITS.note && !/[\u0000-\u001f\u007f]/.test(c.note)
+            ? c.note.trim() : str(c.note, LIMITS.note),
+          updatedAt: typeof c.updatedAt === "number" && Number.isFinite(c.updatedAt)
+            ? Math.min(4102444800000, Math.max(0, Math.round(c.updatedAt))) : 0
         };
       }
       if (Object.keys(clean).length) out[habitId] = clean;
@@ -285,8 +339,15 @@
     const goals = (Array.isArray(src.goals) ? src.goals : [])
       .slice(0, LIMITS.goals).map((g) => normalizeGoal(g, goalSeen, habitIds)).filter(Boolean);
     const s = src.settings && typeof src.settings === "object" ? src.settings : {};
+    const dailyNotes = {};
+    if (src.dailyNotes && typeof src.dailyNotes === "object" && !Array.isArray(src.dailyNotes)) {
+      for (const k of Object.keys(src.dailyNotes).filter(isDateKey).sort().slice(-LIMITS.dailyNotes)) {
+        const text = str(src.dailyNotes[k], LIMITS.dailyNote);
+        if (text) dailyNotes[k] = text;
+      }
+    }
     return {
-      version: VERSION, habits, goals,
+      version: VERSION, habits, goals, dailyNotes,
       pro: normalizePro(src.pro),
       checkins: normalizeCheckins(src.checkins, habitIds),
       settings: {
@@ -335,7 +396,7 @@
       if (!isScheduled(habit, k)) continue;
       const entry = days[k];
       if (entry && (entry.status === "rest" || entry.status === "skip")) continue;
-      if (isDone(habit, entry)) { current++; continue; }
+      if (isDone(habit, entry)) { current++; graceLeft = habit.graceDays; continue; } // grace covers consecutive misses; a completion replenishes it
       if (k === today) continue; // day not over yet
       if (graceLeft > 0 && current > 0) { graceLeft--; graceUsed++; continue; }
       broken = current > 0 || k !== today;
@@ -348,7 +409,7 @@
       if (!isScheduled(habit, k)) continue;
       const entry = days[k];
       if (entry && (entry.status === "rest" || entry.status === "skip")) continue;
-      if (isDone(habit, entry)) { run++; best = Math.max(best, run); }
+      if (isDone(habit, entry)) { run++; grace = habit.graceDays; best = Math.max(best, run); }
       else if (k === today) { /* pending */ }
       else if (grace > 0 && run > 0) { grace--; }
       else { run = 0; grace = habit.graceDays; }
@@ -367,7 +428,7 @@
     cursor = addDays(cursor, -7);
     let graceLeft = habit.graceDays > 0 ? 1 : 0, graceUsed = 0;
     while (cursor >= addDays(habit.startDate, -7) && diffDays(today, cursor) <= 3650) {
-      if (weekDone(cursor) >= habit.weeklyTarget) current++;
+      if (weekDone(cursor) >= habit.weeklyTarget) { current++; graceLeft = habit.graceDays > 0 ? 1 : 0; }
       else if (graceLeft > 0 && current > 0) { graceLeft--; graceUsed++; }
       else break;
       cursor = addDays(cursor, -7);
@@ -381,10 +442,33 @@
     return { current, best, graceUsed, atRisk: thisWeek < habit.weeklyTarget, weekProgress: thisWeek, weekTarget: habit.weeklyTarget, unit: "weeks" };
   }
 
+  function weekProgress(habit, days, today = todayKey(), weekStartsOn = 1) {
+    days = days || {};
+    const start = weekStartKey(today, weekStartsOn);
+    let done = 0;
+    for (let i = 0; i < 7; i++) if (isDone(habit, days[addDays(start, i)])) done++;
+    return { done, target: habit.weeklyTarget, met: done >= habit.weeklyTarget, weekStart: start };
+  }
+
   /* Habit strength 0-100: exponential approach on done days, gentle decay
      on missed scheduled days (a single miss never zeroes progress). */
   function strength(habit, days, today = todayKey()) {
     days = days || {};
+    if (habit.schedule === "weekly") {
+      // Judge whole weeks, not individual days: days off inside a week are
+      // part of the plan, not misses.
+      let score = 0;
+      const thisWeek = weekStartKey(today, 1);
+      const from = diffDays(today, habit.startDate) > 364 ? weekStartKey(addDays(today, -364), 1) : weekStartKey(habit.startDate, 1);
+      for (let w = from; w <= thisWeek; w = addDays(w, 7)) {
+        let done = 0;
+        for (let i = 0; i < 7; i++) if (isDone(habit, days[addDays(w, i)])) done++;
+        const ratio = Math.min(1, done / habit.weeklyTarget);
+        if (ratio > 0) score += (100 - score) * 0.18 * ratio;
+        else if (w !== thisWeek) score *= 0.9;
+      }
+      return Math.round(Math.min(100, score));
+    }
     let score = 0;
     const from = diffDays(today, habit.startDate) > 365 ? addDays(today, -365) : habit.startDate;
     for (let k = from; k <= today; k = addDays(k, 1)) {
@@ -392,14 +476,25 @@
       const entry = days[k];
       if (entry && (entry.status === "rest" || entry.status === "skip")) continue;
       if (isDone(habit, entry)) score += (100 - score) * 0.08;
-      else if (k !== today) score *= habit.schedule === "weekly" ? 0.995 : 0.96;
+      else if (k !== today) score *= 0.96;
     }
     return Math.round(Math.min(100, score));
   }
 
   function stats(habit, days, today = todayKey()) {
     days = days || {};
+    const pct = (done, due) => !due ? 0 : done >= due ? 100 : Math.min(99, Math.round((done / due) * 100));
     const windowRate = (n) => {
+      if (habit.schedule === "weekly") {
+        // Expected completions in the window, not calendar days: a perfect
+        // 3x/week habit is 100%, not 43%.
+        let eligible = 0, done = 0;
+        for (const k of dateRange(today, n)) {
+          if (k < habit.startDate) continue;
+          eligible++; if (isDone(habit, days[k])) done++;
+        }
+        return pct(done, habit.weeklyTarget * eligible / 7);
+      }
       let due = 0, done = 0;
       for (const k of dateRange(today, n)) {
         if (k < habit.startDate || !isScheduled(habit, k)) continue;
@@ -408,13 +503,15 @@
         if (k === today && !isDone(habit, e)) continue;
         due++; if (isDone(habit, e)) done++;
       }
-      return due ? Math.round((done / due) * 100) : 0;
+      return pct(done, due);
     };
     let totalDone = 0, totalValue = 0, restDays = 0;
     const byWeekday = Array.from({ length: 7 }, () => ({ due: 0, done: 0 }));
     for (const [k, e] of Object.entries(days)) {
+      if (k > today || k < habit.startDate) continue; // future/foreign entries never inflate stats
       if (e.status === "rest" || e.status === "skip") restDays++;
-      if (isDone(habit, e)) { totalDone++; totalValue += e.value || 0; }
+      else totalValue += e.value || 0; // total logged, including partial days
+      if (isDone(habit, e)) totalDone++;
     }
     for (const k of dateRange(today, 182)) {
       if (k < habit.startDate || !isScheduled(habit, k)) continue;
@@ -448,7 +545,7 @@
         else if (e && (e.status === "rest" || e.status === "skip")) level = 5;
         else if (isDone(habit, e)) level = 4;
         else if (e && progress(habit, e) > 0) level = progress(habit, e) >= 0.5 ? 3 : 2;
-        else if (isScheduled(habit, k)) level = 1;
+        else if (habit.schedule !== "weekly" && isScheduled(habit, k)) level = 1; // weekly: any day may count, none is a miss
         col.push({ key: k, level });
       }
       cols.push(col);
@@ -480,14 +577,15 @@
   }
   function todaySummary(state, today = todayKey()) {
     const due = dueToday(state, today);
-    let done = 0, rest = 0;
+    let done = 0, rest = 0, satisfied = 0;
     for (const h of due) {
       const e = (state.checkins[h.id] || {})[today];
       if (isDone(h, e)) done++;
       else if (e && (e.status === "rest" || e.status === "skip")) rest++;
+      else if (h.schedule === "weekly" && weekProgress(h, state.checkins[h.id] || {}, today).met) satisfied++;
     }
-    const counted = due.length - rest;
-    return { due: due.length, done, rest, ratio: counted ? done / counted : 1 };
+    const counted = due.length - rest - satisfied;
+    return { due: due.length, done, rest, satisfied, counted, ratio: counted ? done / counted : 1 };
   }
 
   /* Pro extra: cross-habit insights. Pure and derived only from data the
@@ -497,12 +595,14 @@
     if (!active.length) return null;
     const perHabit = active.map((h) => ({ habit: h, st: stats(h, state.checkins[h.id] || {}, today) }));
     const weekdayTotals = Array.from({ length: 7 }, () => ({ due: 0, done: 0 }));
-    for (const { st } of perHabit)
+    for (const { habit, st } of perHabit) {
+      if (habit.schedule === "weekly") continue; // no fixed due weekdays
       st.byWeekday.forEach((w, d) => { weekdayTotals[d].due += w.due; weekdayTotals[d].done += w.done; });
+    }
     let bestWeekday = -1, bestWeekdayRate = -1;
     weekdayTotals.forEach((w, d) => {
       if (!w.due) return;
-      const rate = Math.round((w.done / w.due) * 100);
+      const rate = w.done >= w.due ? 100 : Math.min(99, Math.round((w.done / w.due) * 100));
       if (rate > bestWeekdayRate) { bestWeekdayRate = rate; bestWeekday = d; }
     });
     const mostConsistent = perHabit.reduce((best, cur) =>
@@ -520,19 +620,52 @@
   }
 
   /* ---------- Import / export ---------- */
+  /* Compact check-in rows keep years of history inside local-storage quota
+     and make every export re-importable: [dayNumber, code, value?, note?,
+     updatedDay?] with trailing defaults omitted. Legacy object-form
+     check-ins still import. */
+  function compactCheckins(checkins) {
+    const out = {};
+    const code = { done: "d", partial: "p", rest: "r", skip: "s" };
+    for (const [id, days] of Object.entries(checkins)) {
+      out[id] = Object.keys(days).sort().map((k) => {
+        const e = days[k];
+        const row = [keyToDays(k), code[e.status] || "d"];
+        const defaultValue = e.status === "done" ? 1 : 0;
+        if (e.value !== defaultValue || e.note || e.updatedAt) row.push(e.value);
+        if (e.note || e.updatedAt) row.push(e.note || "");
+        if (e.updatedAt) row.push(Math.floor(e.updatedAt / 86400000));
+        return row;
+      });
+    }
+    return out;
+  }
+  function serializeState(state, trusted = false) {
+    // trusted: caller guarantees an already-normalized state (the app's own
+    // state on every save); skipping re-normalization keeps saving fast
+    // with years of history. Untrusted input must use the default.
+    const clean = trusted ? state : normalizeState(state);
+    return JSON.stringify({ ...clean, checkins: compactCheckins(clean.checkins) });
+  }
+  function deserializeState(text) {
+    return normalizeState(JSON.parse(text));
+  }
   function exportState(state) {
     const clean = normalizeState(state);
     // Backups never carry the Pro license, so a shared backup cannot
     // transfer it. Re-enter the key after restoring on a new device.
     clean.pro = freePro();
+    clean.checkins = compactCheckins(clean.checkins);
     return { app: "HabitForge", kind: "habitforge-backup", version: VERSION, exportedAt: new Date().toISOString(), data: clean };
   }
   function parseImport(text) {
     if (typeof text !== "string" || !text.trim()) throw new Error("The selected file is empty.");
-    if (new TextEncoder().encode(text).length > LIMITS.importBytes) throw new Error("The backup file is too large (2 MB limit).");
+    if (new TextEncoder().encode(text).length > LIMITS.importBytes) throw new Error("The backup file is too large (20 MB limit).");
     let parsed;
     try { parsed = JSON.parse(text); } catch { throw new Error("The selected file is not valid JSON."); }
     if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) throw new Error("The backup format is not recognized.");
+    if (typeof parsed.version === "number" && parsed.version > VERSION)
+      throw new Error("This backup was made by a newer HabitForge version. Update HabitForge, then import again.");
     const data = parsed.data && typeof parsed.data === "object" ? parsed.data : parsed;
     if (!Array.isArray(data.habits)) throw new Error("The backup does not contain habits.");
     const state = normalizeState(data);
@@ -540,7 +673,48 @@
     state.pro = freePro(); // a backup can never import someone else's license
     return state;
   }
-  const csvCell = (v) => `"${String(v ?? "").replace(/"/g, '""')}"`;
+  function importSummary(state) {
+    const clean = normalizeState(state);
+    let checkins = 0, earliest = "", latest = "";
+    for (const days of Object.values(clean.checkins))
+      for (const k of Object.keys(days)) {
+        checkins++;
+        if (!earliest || k < earliest) earliest = k;
+        if (!latest || k > latest) latest = k;
+      }
+    return { habits: clean.habits.length, goals: clean.goals.length, checkins,
+      dailyNotes: Object.keys(clean.dailyNotes).length, earliest, latest };
+  }
+  /* Merge a backup into current data instead of replacing it: existing habit
+     settings and goals are kept, new habits/goals are added, and for the
+     same habit+day the entry with the newer updatedAt wins. Settings and
+     the Pro license always stay with the current device. */
+  function mergeStates(current, imported) {
+    const cur = normalizeState(current), imp = normalizeState(imported);
+    const habitIds = new Set(cur.habits.map((h) => h.id));
+    const habits = [...cur.habits, ...imp.habits.filter((h) => !habitIds.has(h.id))];
+    const checkins = {};
+    for (const src of [imp.checkins, cur.checkins])
+      for (const [id, days] of Object.entries(src)) {
+        checkins[id] = checkins[id] || {};
+        for (const [k, e] of Object.entries(days)) {
+          const existing = checkins[id][k];
+          if (!existing || (e.updatedAt || 0) >= (existing.updatedAt || 0)) checkins[id][k] = e;
+        }
+      }
+    const goalIds = new Set(cur.goals.map((g) => g.id));
+    const dailyNotes = { ...imp.dailyNotes, ...cur.dailyNotes };
+    return normalizeState({
+      habits, checkins, dailyNotes,
+      goals: [...cur.goals, ...imp.goals.filter((g) => !goalIds.has(g.id))],
+      settings: cur.settings, pro: cur.pro
+    });
+  }
+  const csvCell = (v) => {
+    let text = String(v ?? "");
+    if (/^[=+\-@\t\r]/.test(text)) text = "'" + text; // spreadsheet formula injection
+    return `"${text.replace(/"/g, '""')}"`;
+  };
   function exportCsv(state) {
     const clean = normalizeState(state);
     const rows = [["habit", "category", "date", "status", "value", "unit", "note"]];
@@ -551,6 +725,8 @@
         rows.push([h.name, h.category, k, e.status, e.value, h.unit, e.note]);
       }
     }
+    for (const k of Object.keys(clean.dailyNotes).sort())
+      rows.push(["Daily note", "", k, "note", "", "", clean.dailyNotes[k]]);
     return rows.map((r) => r.map(csvCell).join(",")).join("\r\n") + "\r\n";
   }
 
@@ -564,7 +740,13 @@
       if (!isScheduled(h, today)) continue;
       const e = (state.checkins[h.id] || {})[today];
       if (isDone(h, e) || (e && (e.status === "rest" || e.status === "skip"))) continue;
-      if (fired[h.id] === today) continue;
+      if (h.schedule === "weekly" && weekProgress(h, state.checkins[h.id] || {}, today).met) continue;
+      const f = fired[h.id];
+      if (f === today) continue;
+      if (f && typeof f === "object" && f.date === today) {
+        if (f.dismissed) continue;
+        if (f.until && f.until > now.getTime()) continue; // snoozed
+      }
       out.push(h);
     }
     return out;
@@ -574,8 +756,8 @@
     VERSION, LIMITS, TYPES, SCHEDULES, STATUSES, MILESTONES, DEFAULT_CATEGORIES,
     isDateKey, todayKey, addDays, diffDays, weekday, weekStartKey, monthKeys, dateRange,
     uid, normalizeHabit, normalizeState, defaultState,
-    isScheduled, isDone, progress, streakInfo, strength, stats, heatmap,
-    goalProgress, dueToday, todaySummary, exportState, parseImport, exportCsv, remindersDue,
+    isScheduled, isDone, progress, streakInfo, strength, stats, heatmap, weekProgress, TEMPLATES,
+    goalProgress, dueToday, todaySummary, exportState, parseImport, exportCsv, remindersDue, importSummary, mergeStates, serializeState, deserializeState, compactCheckins,
     SUPPORT_CONFIG, FEATURES, freePro, normalizePro, validateLicenseKey, activateLicense,
     entitlements, hasFeature, advancedInsights
   };

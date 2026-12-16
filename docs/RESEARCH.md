@@ -8,11 +8,11 @@ Research completed before implementation. HabitForge is an installable Android a
 - Implementation intentions ("after lunch, I will walk") outperform vague goals; every habit has a cue field shown with reminders.
 - Flexible frequency (e.g. 4 times per week, specific weekdays) matches real routines; rest days must not be penalized.
 
-## Competitors
-- Loop Habit Tracker: offline, free, habit-strength formula, heatmaps, CSV export; Android only, no goals/reminders depth.
-- Streaks: polished circles, negative habits, limited to 24 habits, Apple only, punitive streaks, no export.
-- Habitify / Habitica: skip days and gamification, but subscriptions/accounts and cloud dependence.
-- HabitForge position: free core features competitors charge for (grace days, goals, statistics, export), offline, no account, Android + Windows installable.
+## Market patterns (no product names recorded)
+- Offline trackers offer habit-strength scores, heatmaps, and CSV export, but are often single-platform with shallow goals/reminders.
+- Polished circle-based trackers support negative habits but cap habit counts, punish streaks, and lack export.
+- Gamified/cloud trackers offer skip days but require subscriptions, accounts, and cloud dependence.
+- HabitForge position: free core features others charge for (grace days, goals, statistics, export), offline, no account, Android + Windows installable.
 
 ## Standards and platform limits
 - PWA/installability: manifest with 192/512 and maskable icons (safe zone = central 80% circle), standalone display, service-worker offline shell; install prompt requires HTTPS or a native wrapper.
@@ -22,5 +22,5 @@ Research completed before implementation. HabitForge is an installable Android a
 - Dates: store local calendar-date keys (YYYY-MM-DD) and do civil-date math in UTC to avoid DST/time-zone drift.
 
 ## Sources consulted
-- Behavior/streak research and competitor comparisons (Loop, Streaks, Habitica, Habitify) via web search, December 2026.
+- Behavior/streak research and market comparisons via web search, December 2026.
 - Capacitor and Electron security documentation summaries; MDN PWA manifest/maskable-icon and service-worker guidance; WCAG 2.2.

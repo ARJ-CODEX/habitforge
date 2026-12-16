@@ -24,6 +24,13 @@
       "Rest and skip days are deliberate pauses for illness, travel, or planned recovery. Mark a day as Rest from the habit card; rest days never break a streak and are excluded from completion rates.",
       "Habit strength (0 to 100) rises with each completion and decays gently after misses, so long-term progress is visible even after a bad week."
     ]},
+    { title: "What counts: definitions", body: [
+      "A day is your local calendar day, midnight to midnight where you are. History is stored by calendar date, so travelling across time zones never moves a past check-in; if you cross midnight or change time zone while the app is open, Today rolls over by itself. Future days cannot be checked in, and days before a habit's start date cannot either — move the start date earlier in Edit habit if you need to backfill.",
+      "Done means the target was reached (for yes/no and avoid habits, tapping the circle). Partial progress is shown but does not count as done for streaks or rates. A missed day is a scheduled day that ended without done, rest, or skip. Rest and skip are the same deliberate pause: they never break a streak and are excluded from rates, but they also do not add to the streak. Grace days forgive that many consecutive missed scheduled days; completing a day replenishes them, and grace days never add to the count.",
+      "Times-per-week habits are judged by the week (Monday to Sunday in streaks): individual days are never misses, the card shows this week's progress, once the weekly target is met the habit no longer counts against Today and no reminder fires, and completion rates compare completions with the expected number for the period — a perfect 3-times-a-week habit is 100 percent. Rates never show 100 percent unless every counted day was done.",
+      "Count and duration habits store one total per day: type the day's total, or use the quick-add button to add to it several times a day. Duration targets are in the unit you set (minutes by default). Values above the target are kept; progress simply caps at full. Avoid habits count each day you tap the circle as a successful day; a lapse is just a day left untapped (or marked rest if it was planned).",
+      "Starter templates in the New habit editor fill in sensible settings for common habits; everything stays editable. The daily note on Today (and on any calendar day) is one short note per day, included in backups and CSV export."
+    ]},
     { title: "Calendar and heatmap", body: [
       "The Calendar shows every habit for each day: gold for done, grey for rest, red for a missed scheduled day. Tap any day to review or correct its check-ins, including past days.",
       "Each habit also has a heatmap of roughly the last six months. Darker red means partial progress; gold means completed; grey means rest."
@@ -33,20 +40,20 @@
       "Goals track a streak, a total number of completions, or a 30-day completion rate, optionally by a deadline, for one habit or for all habits together (best streak, all completions, or average 30-day rate). Milestones at 3, 7, 14, 21, 30, 50, 66, 100, 180, and 365 days mark progress along the way."
     ]},
     { title: "Reminders and notifications", body: [
-      "Enable notifications in Settings, then set a reminder time per habit. HabitForge reminds you once per habit per day, only while the habit is due and unfinished.",
-      "On Android, allow the notification permission when asked. On Windows, allow notifications for HabitForge in system settings. If notifications are blocked, reminders still appear inside the app while it is open. Exact alarm timing depends on the operating system and battery settings."
+      "Enable notifications in Settings, then set a reminder time per habit. HabitForge reminds you once per habit per day, only while the habit is due and unfinished. A reminder banner appears in the app with Done, Snooze 1 hour (up to 3 snoozes a day), and Dismiss today; snooze and dismissal are remembered across restarts, so you are not reminded twice for the same day. On Android, reminders are also scheduled with the system for the next 14 days so they can arrive while the app is closed, and completing a habit cancels its pending reminder.",
+      "On Android, allow the notification permission when asked; battery optimisation (Doze) can still defer a reminder, and force-stopping the app cancels scheduled reminders until you open it again. On Windows, reminders appear while HabitForge is running; allow notifications for HabitForge in system settings. If notifications are blocked, the in-app reminder banner still appears. A reminder time that falls in a daylight-saving gap fires after the gap; the repeated autumn hour does not remind twice."
     ]},
     { title: "Categories and archiving", body: [
       "Use categories such as Health, Mind, Work, and Learning to filter the Habits screen. Archive a habit you no longer track: it leaves Today but keeps its full history, and you can restore it at any time."
     ]},
     { title: "Backup, export, and import", body: [
       "In Settings, export a full JSON backup or a CSV of every check-in. Keep a backup before changing phones or reinstalling.",
-      "Import replaces current data with the backup after you confirm. Imported files are validated and size-limited; invalid or hostile files are rejected without changing your data.",
+      "Import shows a preview first — habits, check-ins, date range, goals, and daily notes in the backup versus your current data — then you choose Merge (recommended: keeps your settings and habit definitions, adds new habits, and keeps the newer check-in for the same day) or Replace. A snapshot of your current data is saved on the device first, and you can undo the import from the message afterwards or in Settings. Imported files are validated and size-limited (20 MB); invalid or hostile files are rejected without changing your data, and a backup from a newer HabitForge version asks you to update first.",
       "Dates are stored as local calendar dates, so travelling across time zones does not shift your history."
     ]},
     { title: "Data safety and privacy", body: [
       "HabitForge needs no account and sends no data anywhere. Habits and check-ins are stored only on your device. Deleting the app deletes its local data, which is why regular backups matter.",
-      "If stored data is ever damaged, HabitForge repairs what it can and keeps valid habits instead of failing to start."
+      "If stored data is ever damaged, HabitForge keeps the damaged original on the device, starts from sample habits, and shows a data-safety warning instead of silently overwriting anything. If saving fails because storage is full, a persistent warning stays on screen and your changes exist only in memory until you export a backup and free space. Deleting a habit or goal, removing samples, deleting all data, and importing can each be undone from the message that appears right after."
     ]},
     { title: "Navigation and accessibility", body: [
       "Use the chain menu to move between Today, Habits, Calendar, Stats, Goals, Pro, Guide, and Settings. Empty screens always explain the next step, and each screen has one clear primary action. Every screen and dialog has a Back or Close action; Escape and the Android or browser back button work as expected.",
@@ -55,7 +62,7 @@
     { title: "Troubleshooting", body: [
       "Reminder did not arrive: check the habit is due today, unfinished, and has a reminder time; check notification permission and battery restrictions for HabitForge.",
       "Streak looks wrong: open the Calendar and check for rest days, grace days, or a schedule that excludes some weekdays. Weekly habits count completed weeks.",
-      "Import failed: use a JSON backup exported by HabitForge, under 2 MB. CSV is export-only, for spreadsheets.",
+      "Import failed: use a JSON backup exported by HabitForge, under 20 MB. CSV is export-only, for spreadsheets.",
       "App will not install: on Android, allow installs from the source app once; on Windows, confirm the file came from a trusted source before bypassing SmartScreen."
     ]},
     { title: "Free, Pro, and support", body: [

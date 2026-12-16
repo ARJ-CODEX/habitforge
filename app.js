@@ -3,25 +3,56 @@
   "use strict";
   const Core = window.HabitForgeCore;
   const STORE_KEY = "habitforge.v1";
+  const CORRUPT_KEY = "habitforge.corrupt-backup";
+  const PRE_IMPORT_KEY = "habitforge.pre-import";
+  const REMINDER_KEY = "habitforge.reminders";
+  let storageError = false;
+  let recoveredCorrupt = false;
   const $ = (s, r = document) => r.querySelector(s);
   const REPO_URL = "https://github.com/ARJ-CODEX/habitforge";
   const SAMPLE_IDS = ["h_read", "h_walk", "h_meditate"];
 
   /* ---------- State ---------- */
   function load() {
-    try {
-      const raw = localStorage.getItem(STORE_KEY);
-      if (!raw) return Core.defaultState();
-      return Core.normalizeState(JSON.parse(raw));
-    } catch { return Core.defaultState(); }
+    let raw = null;
+    try { raw = localStorage.getItem(STORE_KEY); } catch { storageError = true; }
+    if (!raw) return Core.defaultState();
+    try { return Core.deserializeState(raw); }
+    catch {
+      // Never silently overwrite damaged data: keep the original bytes for
+      // recovery/export, then start from samples with a visible warning.
+      recoveredCorrupt = true;
+      try { if (!localStorage.getItem(CORRUPT_KEY)) localStorage.setItem(CORRUPT_KEY, raw); } catch { /* full */ }
+      return Core.defaultState();
+    }
   }
   let state = load();
+  /* Per-render stats memo: a habit card, hero, and stats table would
+     otherwise recompute years of history several times per frame.
+     Cleared on every save, which every mutation goes through. */
+  let statsCache = new Map();
+  function cachedStats(habit) {
+    const key = habit.id + "|" + Core.todayKey();
+    if (!statsCache.has(key)) statsCache.set(key, Core.stats(habit, state.checkins[habit.id] || {}));
+    return statsCache.get(key);
+  }
   let saveTimer = null;
   function save(immediate = false) {
+    statsCache.clear();
     const write = () => {
       saveTimer = null;
-      try { localStorage.setItem(STORE_KEY, JSON.stringify(state)); }
-      catch { toast("Storage is full or unavailable. Export a backup from Settings."); }
+      try {
+        localStorage.setItem(STORE_KEY, Core.serializeState(state, true));
+        if (storageError) { storageError = false; render(); }
+        scheduleNativeReminders();
+        return true;
+      } catch {
+        // Quota/private-mode failure must be loud and persistent, not a
+        // one-off toast: changes exist only in memory until this clears.
+        if (!storageError) { storageError = true; render(); }
+        toast("Could not save: storage is full or unavailable. Export a backup from Settings now.");
+        return false;
+      }
     };
     if (immediate) { if (saveTimer) clearTimeout(saveTimer); write(); return; }
     if (saveTimer) clearTimeout(saveTimer);
@@ -47,12 +78,37 @@
   const btn = (label, cls, onclick, attrs = {}) => h("button", { type: "button", class: cls, onclick, ...attrs }, label);
 
   let toastTimer = null;
-  function toast(msg) {
+  function toast(msg, undoFn = null) {
     const t = $("#toast");
-    t.textContent = msg;
+    t.replaceChildren(document.createTextNode(msg));
+    if (undoFn) {
+      const b = btn("Undo", "toast-undo", () => {
+        t.classList.remove("show");
+        if (toastTimer) clearTimeout(toastTimer);
+        undoFn();
+      });
+      t.append(b);
+    }
     t.classList.add("show");
     if (toastTimer) clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => t.classList.remove("show"), 3400);
+    toastTimer = setTimeout(() => t.classList.remove("show"), undoFn ? 9000 : 3400);
+  }
+  /* Snapshot-before-destructive-action undo (soft delete). */
+  function snapshotState() { return JSON.parse(JSON.stringify(state)); }
+  function undoTo(snapshot, msg) {
+    return () => { state = Core.normalizeState(snapshot); detailHabitId = null; save(true); render(); toast(msg); };
+  }
+  function storageBanner() {
+    if (!storageError && !recoveredCorrupt) return null;
+    const text = storageError
+      ? "Saving is failing (storage full or unavailable). Your latest changes are only in memory — export a backup now, then free space and make any change to retry saving."
+      : "Stored data was damaged and could not be read. HabitForge started from sample habits and kept the damaged original on this device. Export a backup of the current data, and import a good backup if you have one.";
+    return h("section", { class: "card storage-banner", role: "alert" },
+      h("strong", {}, "Data safety warning"), h("p", {}, text),
+      h("div", { class: "card-actions" },
+        btn("Export JSON backup", "gold-btn", () =>
+          download(`habitforge-backup-${Core.todayKey()}.json`, JSON.stringify(Core.exportState(state)), "application/json")),
+        btn("Dismiss", "ghost-btn", () => { recoveredCorrupt = false; if (!storageError) render(); })));
   }
 
   /* ---------- Navigation with browser/Android back ---------- */
@@ -124,6 +180,9 @@
     const root = $("#view");
     root.className = "view-enter";
     root.replaceChildren();
+    const banner = storageBanner();
+    if (banner) root.append(banner);
+    renderReminderBar();
     if (detail) renderDetail(root, detail);
     else ({ today: renderToday, habits: renderHabits, calendar: renderCalendar, stats: renderStats, goals: renderGoals, pro: renderPro, guide: renderGuide, settings: renderSettings })[view](root);
   }
@@ -138,13 +197,23 @@
     if (!Object.keys(state.checkins[habit.id]).length) delete state.checkins[habit.id];
     save();
   }
+  function checkinAllowed(habit, key) {
+    if (key > Core.todayKey()) { toast("That is a future day. Check-ins open on the day itself, so streaks cannot be pre-filled."); return false; }
+    if (key < habit.startDate) { toast(`This habit starts on ${habit.startDate}. Move its start date earlier in Edit habit to record earlier days.`); return false; }
+    return true;
+  }
   function toggleDone(habit, key = Core.todayKey()) {
+    if (!checkinAllowed(habit, key)) return;
     const days = state.checkins[habit.id] || {};
     const entry = days[key];
-    if (Core.isDone(habit, entry)) { setCheckin(habit, key, null); toast("Check-in removed."); }
+    if (Core.isDone(habit, entry)) {
+      const before = snapshotState();
+      setCheckin(habit, key, null);
+      toast("Check-in removed.", undoTo(before, "Check-in restored."));
+    }
     else {
       setCheckin(habit, key, { status: "done", value: habit.type === "binary" || habit.type === "avoid" ? 1 : Math.max(habit.target, entry ? entry.value : 0), note: entry ? entry.note : "" });
-      const st = Core.stats(habit, state.checkins[habit.id] || {});
+      const st = cachedStats(habit);
       toast(Core.MILESTONES.includes(st.streak.current)
         ? `Milestone reached: ${st.streak.current}-day streak for ${habit.name}.`
         : `${habit.name} done. Streak: ${st.streak.current}.`);
@@ -153,9 +222,13 @@
     render();
   }
   function markRest(habit, key = Core.todayKey()) {
+    if (!checkinAllowed(habit, key)) return;
     const entry = (state.checkins[habit.id] || {})[key];
-    if (entry && (entry.status === "rest" || entry.status === "skip")) setCheckin(habit, key, null);
-    else setCheckin(habit, key, { status: "rest", value: 0, note: entry ? entry.note : "" });
+    if (entry && (entry.status === "rest" || entry.status === "skip")) {
+      // Undoing rest restores any value that was logged before the rest day.
+      if (entry.value > 0) setCheckin(habit, key, { status: entry.value >= habit.target ? "done" : "partial", value: entry.value, note: entry.note });
+      else setCheckin(habit, key, null);
+    } else setCheckin(habit, key, { status: "rest", value: entry ? entry.value : 0, note: entry ? entry.note : "" });
     render();
   }
   let audioCtx = null;
@@ -215,12 +288,17 @@
     const entry = days[key];
     const done = Core.isDone(habit, entry);
     const rest = entry && (entry.status === "rest" || entry.status === "skip");
-    const st = Core.stats(habit, days);
+    const st = cachedStats(habit);
+    const future = key > Core.todayKey();
     const check = btn(rest ? "◐" : "✓", "check-btn" + (rest ? " rest" : ""), () => toggleDone(habit, key),
-      { "aria-pressed": done ? "true" : "false", "aria-label": `${done ? "Undo" : "Complete"} ${habit.name} for ${key}` });
+      { "aria-pressed": done ? "true" : "false", disabled: future || undefined,
+        "aria-label": future ? `${habit.name} cannot be checked in for a future day` : `${done ? "Undo" : "Complete"} ${habit.name} for ${key}` });
     const badges = h("div", { class: "badges" },
       st.streak.current > 0 ? h("span", { class: "badge streak" }, `🔥 ${st.streak.current}${habit.schedule === "weekly" ? "-week" : "-day"} streak`) : null,
       rest ? h("span", { class: "badge" }, "Rest day") : null,
+      habit.schedule === "weekly" ? h("span", { class: "badge" + (Core.weekProgress(habit, days, key).met ? " streak" : "") },
+        `This week ${Core.weekProgress(habit, days, key).done}/${habit.weeklyTarget}${Core.weekProgress(habit, days, key).met ? " — target met" : ""}`) : null,
+      key > Core.todayKey() ? h("span", { class: "badge" }, "Future day") : null,
       habit.archived ? h("span", { class: "badge" }, "Archived") : null);
     const title = opts.plainTitle
       ? h("h3", {}, habit.name)
@@ -235,7 +313,8 @@
       const input = h("input", { type: "number", min: "0", step: "any", inputmode: "decimal",
         value: entry && entry.value ? String(entry.value) : "", "aria-label": `${habit.name} value in ${habit.unit}`, placeholder: `0 ${habit.unit}` });
       const log = () => {
-        const v = Number(input.value);
+        if (!checkinAllowed(habit, key)) return;
+        const v = Math.min(Core.LIMITS.targetMax, Number(input.value));
         if (!Number.isFinite(v) || v < 0) { toast("Enter a valid number."); return; }
         if (v === 0) setCheckin(habit, key, null);
         else setCheckin(habit, key, { status: v >= habit.target ? "done" : "partial", value: v, note: entry ? entry.note : "" });
@@ -248,7 +327,8 @@
         h("div", { class: "value-row" }, input, h("span", { class: "meta" }, `/ ${habit.target} ${habit.unit}`),
           btn("Save", "small-btn", log, { "aria-label": `Save ${habit.name} value` }),
           btn(`+${habit.type === "duration" ? 5 : 1} ${habit.unit}`, "small-btn", () => {
-            const v = (entry ? entry.value : 0) + (habit.type === "duration" ? 5 : 1);
+            if (!checkinAllowed(habit, key)) return;
+            const v = Math.min(Core.LIMITS.targetMax, (entry ? entry.value : 0) + (habit.type === "duration" ? 5 : 1));
             setCheckin(habit, key, { status: v >= habit.target ? "done" : "partial", value: v, note: entry ? entry.note : "" });
             render();
           })));
@@ -278,20 +358,27 @@
     ring.setAttribute("viewBox", "0 0 132 132");
     ring.innerHTML = `<circle class="ring-bg" cx="66" cy="66" r="56"/><circle class="ring-fg" cx="66" cy="66" r="56" stroke-dasharray="${circumference}" stroke-dashoffset="${circumference * (1 - summary.ratio)}"/>`;
     const bestStreak = state.habits.filter((x) => !x.archived)
-      .reduce((m, x) => Math.max(m, Core.stats(x, state.checkins[x.id] || {}).streak.current), 0);
+      .reduce((m, x) => Math.max(m, cachedStats(x).streak.current), 0);
     const weekDone = state.habits.filter((x) => !x.archived).reduce((sum, x) =>
       sum + Core.dateRange(today, 7).filter((k) => Core.isDone(x, (state.checkins[x.id] || {})[k])).length, 0);
     root.append(h("section", { class: "hero", "aria-label": "Today summary" },
       h("div", { class: "flame-ring" }, ring,
         h("div", { class: "flame-center" }, h("span", { class: "flame", "aria-hidden": "true" }, "🔥"),
-          h("strong", {}, `${summary.done}/${Math.max(0, summary.due - summary.rest)}`), h("small", {}, "done today"))),
+          h("strong", {}, `${summary.done}/${summary.counted}`), h("small", {}, "done today"))),
       h("div", { class: "hero-stats" },
         h("div", { class: "stat" }, h("strong", {}, String(bestStreak)), h("span", {}, "Longest current streak (days)")),
         h("div", { class: "stat" }, h("strong", {}, String(weekDone)), h("span", {}, "Completions in the last 7 days")),
         h("p", { class: "hero-msg" }, !due.length ? "Nothing is due today."
-          : summary.done >= Math.max(0, summary.due - summary.rest) && summary.due > summary.rest
+          : summary.done >= summary.counted && summary.counted > 0
             ? "All due habits are done for today."
-            : `${summary.due - summary.rest - summary.done} due habit${summary.due - summary.rest - summary.done === 1 ? "" : "s"} still to do today.`))));
+            : summary.counted === 0 ? "Weekly targets are met and nothing else is due today."
+            : `${summary.counted - summary.done} due habit${summary.counted - summary.done === 1 ? "" : "s"} still to do today.`))));
+    const dailyNote = state.dailyNotes[today] || "";
+    root.append(h("section", { class: "card daily-note", "aria-label": "Daily note" },
+      h("div", { class: "card-head" }, h("div", { style: "flex:1;min-width:0" },
+        h("h3", {}, "Daily note"),
+        h("p", { class: "meta" }, dailyNote || "One line about today — energy, mood, context. It is saved with your backup.")),
+        btn(dailyNote ? "Edit note" : "Add note", "small-btn", () => openDailyNoteEditor(today)))));
     if (!state.habits.some((x) => !x.archived)) {
       root.append(emptyState("No habits yet",
         "Create your first habit — only a name is required. You can also restore the sample habits, or import a backup from Settings.",
@@ -340,10 +427,12 @@
       const card = habitCard(habit);
       card.append(h("div", { class: "card-actions" },
         btn(habit.archived ? "Restore" : "Archive", "small-btn", () => { habit.archived = !habit.archived; save(); render(); toast(habit.archived ? "Habit archived. History kept." : "Habit restored."); }),
-        btn("Delete", "small-btn", () => confirmAction(`Delete “${habit.name}” and its history? This cannot be undone.`, () => {
+        btn("Delete", "small-btn", () => confirmAction(`Delete “${habit.name}” and its history? You can undo right after, or archive instead to keep history.`, () => {
+          const before = snapshotState();
           state.habits = state.habits.filter((x) => x.id !== habit.id);
           delete state.checkins[habit.id];
-          save(true); render(); toast("Habit deleted.");
+          state.goals = state.goals.map((g) => g.habitId === habit.id ? { ...g, habitId: "" } : g);
+          save(true); render(); toast("Habit deleted.", undoTo(before, "Habit restored."));
         }, false, { confirm: "Delete habit", cancel: "Keep habit" }))));
       if (habit.archived) card.style.opacity = "0.65";
       return card;
@@ -379,7 +468,8 @@
       const inMonth = key.slice(0, 7) === calCursor;
       const dots = state.habits.filter((x) => !x.archived && Core.isScheduled(x, key)).map((x) => {
         const e = (state.checkins[x.id] || {})[key];
-        const cls = Core.isDone(x, e) ? "done" : e && (e.status === "rest" || e.status === "skip") ? "rest" : key < today ? "miss" : "";
+        const cls = Core.isDone(x, e) ? "done" : e && (e.status === "rest" || e.status === "skip") ? "rest"
+          : key < today && x.schedule !== "weekly" ? "miss" : ""; // weekly days are never individual misses
         return h("span", { class: "dot " + cls, title: x.name });
       });
       grid.append(btn("", "cal-day" + (inMonth ? "" : " other") + (key === today ? " today" : ""),
@@ -403,7 +493,7 @@
 
   function renderDetail(root, habit) {
     const days = state.checkins[habit.id] || {};
-    const st = Core.stats(habit, days);
+    const st = cachedStats(habit);
     root.append(habitCard(habit, Core.todayKey(), true, { plainTitle: true }));
     const heatmapWeeks = Core.hasFeature(state, "extendedHeatmap") ? 52 : 26;
     root.append(h("section", { class: "card", style: "margin-top:14px" },
@@ -462,7 +552,7 @@
     const table = h("table", {},
       h("thead", {}, h("tr", {}, ["Habit", "Streak", "Best streak", "Strength / 100", "Last 7 days", "Last 30 days", "Last 90 days", "Total done"].map((x) => h("th", { scope: "col" }, x)))),
       h("tbody", {}, active.map((habit) => {
-        const st = Core.stats(habit, state.checkins[habit.id] || {});
+        const st = cachedStats(habit);
         return h("tr", {},
           h("td", {}, btn(habit.name, "small-btn", () => openDetail(habit.id), { "aria-label": `See progress for ${habit.name}` })),
           h("td", {}, `🔥 ${st.streak.current}`), h("td", {}, String(st.streak.best)),
@@ -505,7 +595,9 @@
         h("div", { class: "card-actions" },
           btn("Edit", "small-btn", () => openGoalEditor(goal)),
           btn("Delete", "small-btn", () => confirmAction(`Delete goal “${goal.title}”?`, () => {
+            const before = snapshotState();
             state.goals = state.goals.filter((g) => g.id !== goal.id); save(true); render();
+            toast("Goal deleted.", undoTo(before, "Goal restored."));
           }, false, { confirm: "Delete goal", cancel: "Keep goal" }))));
     })));
   }
@@ -674,6 +766,9 @@
           if (v && "Notification" in window && Notification.permission === "default") {
             try { await Notification.requestPermission(); } catch { /* optional */ }
           }
+          if (v && nativeNotifications()) {
+            try { await nativeNotifications().requestPermissions(); } catch { /* optional */ }
+          }
           if (v && "Notification" in window && Notification.permission === "denied") {
             s.notifications = false; save(); render();
             toast("Notifications are blocked for HabitForge in system settings. Reminders will still appear inside the app.");
@@ -695,7 +790,7 @@
       h("p", { class: "meta" }, "Your data lives only on this device. Export a backup before changing devices or reinstalling."),
       h("div", { class: "card-actions" },
         btn("Export JSON backup", "gold-btn", () =>
-          download(`habitforge-backup-${Core.todayKey()}.json`, JSON.stringify(Core.exportState(state), null, 2), "application/json")),
+          download(`habitforge-backup-${Core.todayKey()}.json`, JSON.stringify(Core.exportState(state)), "application/json")),
         btn("Export CSV", "ghost-btn", () =>
           download(`habitforge-checkins-${Core.todayKey()}.csv`, Core.exportCsv(state), "text/csv"))));
     const file = h("input", { type: "file", accept: ".json,application/json", "aria-label": "Import JSON backup", style: "margin-top:14px;max-width:100%" });
@@ -703,24 +798,35 @@
       const f = file.files && file.files[0];
       if (!f) return;
       try {
-        if (f.size > Core.LIMITS.importBytes) throw new Error("The backup file is too large (2 MB limit).");
+        if (f.size > Core.LIMITS.importBytes) throw new Error("The backup file is too large (20 MB limit).");
         const imported = Core.parseImport(await f.text());
-        confirmAction(`Replace current data with this backup (${imported.habits.length} habits)? Export a backup first if unsure.`, () => {
-          const pro = state.pro; state = imported; state.pro = pro; state.settings.onboarded = true; detailHabitId = null; save(true); render(); toast("Backup imported.");
-        }, true, { confirm: "Replace my data", cancel: "Keep my data" });
+        openImportPreview(imported);
       } catch (err) { toast(err.message || "Import failed."); }
       file.value = "";
     });
-    data.append(h("label", { style: "margin-top:8px" }, h("span", {}, "Import a JSON backup (replaces current data)"), file));
+    data.append(h("label", { style: "margin-top:8px" }, h("span", {}, "Import a JSON backup (preview first: merge or replace)"), file));
+    let hasPreImport = false;
+    try { hasPreImport = !!localStorage.getItem(PRE_IMPORT_KEY); } catch { /* ignore */ }
+    if (hasPreImport) data.append(h("div", { class: "card-actions" },
+      btn("Undo last import (restore pre-import data)", "ghost-btn", () => {
+        try {
+          const snap = Core.parseImport(localStorage.getItem(PRE_IMPORT_KEY));
+          const pro = state.pro; state = snap; state.pro = pro; state.settings.onboarded = true;
+          localStorage.removeItem(PRE_IMPORT_KEY); save(true); render(); toast("Pre-import data restored.");
+        } catch { toast("The pre-import snapshot could not be read."); }
+      })));
     data.append(h("h3", { class: "danger-head" }, "Start over"),
       h("p", { class: "meta" }, "Restore sample habits replaces everything with the three sample habits. Delete all data removes every habit, check-in, and goal and leaves the app empty. Export a backup first if you may want your data back."),
       h("div", { class: "card-actions", style: "margin-top:10px" },
-      btn("Restore sample habits", "danger-btn", () => confirmAction("Replace all current data with the three sample habits?", () => {
-        const pro = state.pro; state = Core.defaultState(); state.pro = pro; state.settings.onboarded = true; save(true); render(); toast("Sample habits restored.");
+      btn("Restore sample habits", "danger-btn", () => confirmAction("Replace all current data with the three sample habits? You can undo right after.", () => {
+        const before = snapshotState();
+        const pro = state.pro; state = Core.defaultState(); state.pro = pro; state.settings.onboarded = true; save(true); render();
+        toast("Sample habits restored.", undoTo(before, "Your data was restored."));
       }, true, { confirm: "Replace my data", cancel: "Keep my data" })),
-      btn("Delete all data", "danger-btn", () => confirmAction("Delete every habit, check-in, and goal on this device? This cannot be undone.", () => {
-        state = Core.normalizeState({ habits: [], goals: [], checkins: {}, pro: state.pro, settings: { ...state.settings, onboarded: true } });
-        save(true); render(); toast("All data deleted.");
+      btn("Delete all data", "danger-btn", () => confirmAction("Delete every habit, check-in, goal, and daily note on this device? You can undo right after; after that it is permanent.", () => {
+        const before = snapshotState();
+        state = Core.normalizeState({ habits: [], goals: [], checkins: {}, dailyNotes: {}, pro: state.pro, settings: { ...state.settings, onboarded: true } });
+        save(true); render(); toast("All data deleted.", undoTo(before, "Your data was restored."));
       }, true, { confirm: "Delete everything", cancel: "Keep my data" }))));
     root.append(data);
     const about = h("section", { class: "card", style: "margin-top:14px" },
@@ -861,7 +967,24 @@
       if (type.value === "duration" && !unit.value) unit.value = "minutes";
     };
     [type, schedule].forEach((el) => el.addEventListener("change", syncFields));
+    const templateRow = isNew ? h("div", { class: "full" },
+      h("p", { class: "field-hint" }, "Start from a template (everything stays editable):"),
+      h("div", { class: "toolbar", style: "margin:8px 0 0" }, Core.TEMPLATES.map((t) =>
+        btn(t.name, "chip", () => {
+          mark();
+          name.value = t.name; type.value = t.type; schedule.value = t.schedule;
+          category.value = t.category || "Health"; cue.value = t.cue || "";
+          if (t.target) target.value = String(t.target);
+          unit.value = t.unit || "";
+          if (t.weeklyTarget) weekly.value = String(t.weeklyTarget);
+          selectedDays.clear();
+          (t.weekdays || [1, 2, 3, 4, 5]).forEach((d) => selectedDays.add(d));
+          weekdayRow.querySelectorAll("button").forEach((b, d) =>
+            b.setAttribute("aria-pressed", selectedDays.has(d) ? "true" : "false"));
+          syncFields(); name.focus();
+        })))) : null;
     const body = h("div", { class: "form-grid" },
+      templateRow,
       h("p", { class: "field-hint full" }, isNew
         ? "Only a name is required. Everything else has a sensible default you can change later with Edit habit."
         : "Change anything below, then save."),
@@ -927,6 +1050,7 @@
   }
 
   function openNoteEditor(habit, key) {
+    if (!checkinAllowed(habit, key)) return;
     const entry = (state.checkins[habit.id] || {})[key];
     let dirty = false;
     const note = h("textarea", { rows: "4", maxlength: "280", placeholder: "One line about today…", oninput: () => { dirty = true; } });
@@ -942,9 +1066,63 @@
     ], () => dirty);
   }
 
+  function openDailyNoteEditor(key) {
+    let dirty = false;
+    const note = h("textarea", { rows: "4", maxlength: "500",
+      placeholder: "Energy, mood, what helped or got in the way…", oninput: () => { dirty = true; } });
+    note.value = state.dailyNotes[key] || "";
+    openModal(`Daily note — ${key}`, h("div", {}, field("Daily note", note, true),
+      h("p", { class: "field-hint" }, "One note per day, saved on this device and included in backups. Clear the text and save to remove it.")), [
+      btn("Back", "ghost-btn", () => closeModal()),
+      btn("Save note", "primary-btn", () => {
+        const text = note.value.trim().slice(0, Core.LIMITS.dailyNote);
+        if (text) state.dailyNotes[key] = text; else delete state.dailyNotes[key];
+        dirty = false; save(true); forceCloseModal(); render(); toast(text ? "Daily note saved." : "Daily note removed.");
+      })
+    ], () => dirty);
+  }
+
+  function openImportPreview(imported) {
+    const cur = Core.importSummary(state), inc = Core.importSummary(imported);
+    const line = (label, x) => `${label}: ${x.habits} habits, ${x.checkins} check-ins` +
+      (x.earliest ? ` (${x.earliest} to ${x.latest})` : "") + `, ${x.goals} goals, ${x.dailyNotes} daily notes.`;
+    let snapshotOk = false;
+    try {
+      localStorage.setItem(PRE_IMPORT_KEY, JSON.stringify(Core.exportState(state)));
+      snapshotOk = true;
+    } catch { /* quota: merge/replace still offered with undo in memory */ }
+    const apply = (mode) => {
+      const before = snapshotState();
+      const pro = state.pro;
+      state = mode === "merge" ? Core.mergeStates(state, imported) : imported;
+      state.pro = pro; state.settings.onboarded = true; detailHabitId = null;
+      save(true); forceCloseModal(); render();
+      toast(mode === "merge" ? "Backup merged into your data." : "Backup imported (replaced current data).",
+        undoTo(before, "Import undone. Your previous data was restored."));
+    };
+    openModal("Import backup — preview", h("div", {},
+      h("p", {}, line("Backup file", inc)),
+      h("p", {}, line("Current data", cur)),
+      h("p", { class: "meta" }, "Merge (recommended) keeps your current habit settings, goals, and settings, adds new habits and goals, and for the same habit and day keeps the newer check-in. Replace discards current data for the backup. Your Pro license stays on this device either way."),
+      h("p", { class: "meta" }, snapshotOk
+        ? "A snapshot of your current data was saved on this device first; you can undo from the message after importing, or later in Settings."
+        : "Warning: a pre-import snapshot could not be saved (storage full). Undo will only be available from the message right after importing — export a backup first if unsure.")), [
+      btn("Cancel", "ghost-btn", () => closeModal()),
+      btn("Replace my data", "danger-btn", () => apply("replace")),
+      btn("Merge into my data", "primary-btn", () => apply("merge"))
+    ]);
+  }
+
   function openDayEditor(key) {
     const due = state.habits.filter((x) => !x.archived && Core.isScheduled(x, key));
     const body = h("div", {});
+    if (key > Core.todayKey()) body.append(h("p", { class: "meta" },
+      "This is a future day. You can review the plan, but check-ins open on the day itself."));
+    body.append(h("section", { class: "card daily-note", style: "margin-bottom:14px" },
+      h("div", { class: "card-head" }, h("div", { style: "flex:1;min-width:0" },
+        h("h3", {}, "Daily note"),
+        h("p", { class: "meta" }, state.dailyNotes[key] || "No daily note for this day.")),
+        btn(state.dailyNotes[key] ? "Edit note" : "Add note", "small-btn", () => openDailyNoteEditor(key)))));
     if (!due.length) body.append(h("p", { class: "meta" }, "No habits were scheduled on this day."));
     else body.append(h("div", { class: "grid", style: "grid-template-columns:1fr" },
       due.map((habit) => habitCard(habit, key, true, { plainTitle: true }))));
@@ -957,34 +1135,143 @@
     });
   }
 
-  /* ---------- Reminders (single timer, cleaned up) ---------- */
-  const fired = {};
+  /* ---------- Reminders: persisted fired/snooze state, in-app banner,
+     native Android scheduling when Capacitor provides it ----------
+     Fired/snoozed/dismissed state is persisted per local day, so a restart
+     or the fall-back DST hour does not re-notify, and a snooze survives the
+     app being closed. The in-app banner is the reliable path; OS delivery
+     still depends on permission and battery policy (Doze can defer). */
+  let fired = {};
+  try { fired = JSON.parse(localStorage.getItem(REMINDER_KEY) || "{}") || {}; } catch { fired = {}; }
+  function persistFired() {
+    const today = Core.todayKey();
+    for (const [id, f] of Object.entries(fired))
+      if ((typeof f === "string" ? f : f && f.date) !== today) delete fired[id];
+    try { localStorage.setItem(REMINDER_KEY, JSON.stringify(fired)); } catch { /* non-fatal */ }
+  }
+  let reminderBarEl = null;
+  function renderReminderBar() {
+    if (!reminderBarEl) {
+      reminderBarEl = h("div", { id: "reminderBar", "aria-live": "polite" });
+      const main = $("#main");
+      main.insertBefore(reminderBarEl, $("#view"));
+    }
+    const due = state.settings.notifications ? Core.remindersDue(state, new Date(), fired) : [];
+    reminderBarEl.replaceChildren(...due.map((habit) => {
+      const f = fired[habit.id] && typeof fired[habit.id] === "object" ? fired[habit.id] : {};
+      return h("section", { class: "card reminder-card", role: "alert" },
+        h("div", { style: "flex:1;min-width:0" },
+          h("strong", {}, `Reminder: ${habit.name}`),
+          h("p", { class: "meta" }, `${habit.reminderTime}${habit.cue ? " · " + habit.cue : ""} · due and not done yet.`)),
+        h("div", { class: "card-actions", style: "margin-top:0" },
+          btn("Done", "gold-btn", () => toggleDone(habit)),
+          btn("Snooze 1 hour", "ghost-btn", () => {
+            const cur = fired[habit.id] && typeof fired[habit.id] === "object" ? fired[habit.id] : { date: Core.todayKey(), snoozes: 0 };
+            if ((cur.snoozes || 0) >= 3) { toast("Snooze limit reached for today (3). Dismiss it or mark the habit done/rest."); return; }
+            fired[habit.id] = { ...cur, date: Core.todayKey(), snoozes: (cur.snoozes || 0) + 1, until: Date.now() + 3600000 };
+            persistFired(); render();
+            toast(`Snoozed until ${new Date(fired[habit.id].until).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}.`);
+          }),
+          btn("Dismiss today", "ghost-btn", () => {
+            fired[habit.id] = { ...(f || {}), date: Core.todayKey(), dismissed: true };
+            persistFired(); render();
+          })));
+    }));
+  }
   function checkReminders() {
-    if (!state.settings.notifications) return;
+    if (!state.settings.notifications) { renderReminderBar(); return; }
     for (const habit of Core.remindersDue(state, new Date(), fired)) {
-      fired[habit.id] = Core.todayKey();
+      const cur = fired[habit.id] && typeof fired[habit.id] === "object" ? fired[habit.id] : {};
+      if (cur.notified) continue; // banner shows; do not re-notify after restart/snooze
+      fired[habit.id] = { ...cur, date: Core.todayKey(), notified: true };
+      persistFired();
       const text = `${habit.name} is due${habit.cue ? " — " + habit.cue : ""}.`;
-      if ("Notification" in window && Notification.permission === "granted") {
+      if ("Notification" in window && Notification.permission === "granted" && !nativeNotifications()) {
         try { new Notification("HabitForge reminder", { body: text, icon: "icon-192.png", tag: "habit-" + habit.id }); }
         catch { toast(text); }
-      } else toast(text);
+      }
     }
+    renderReminderBar();
+  }
+  /* Android (Capacitor): schedule the next 14 days of reminder occurrences
+     with the OS so they can fire while the app is closed, skipping days
+     already done/rest and weekly habits whose target is met this week.
+     Rescheduled after every save, so completing a habit cancels its pending
+     reminder. Delivery can still be deferred by Doze/battery policy. */
+  function nativeNotifications() {
+    try {
+      const cap = window.Capacitor;
+      return cap && cap.Plugins && cap.Plugins.LocalNotifications ? cap.Plugins.LocalNotifications : null;
+    } catch { return null; }
+  }
+  let nativeTimer = null;
+  function scheduleNativeReminders() {
+    const plugin = nativeNotifications();
+    if (!plugin) return;
+    if (nativeTimer) clearTimeout(nativeTimer);
+    nativeTimer = setTimeout(async () => {
+      nativeTimer = null;
+      try {
+        const pending = await plugin.getPending();
+        if (pending && pending.notifications && pending.notifications.length)
+          await plugin.cancel({ notifications: pending.notifications.map((n) => ({ id: n.id })) });
+        if (!state.settings.notifications) return;
+        const perm = await plugin.checkPermissions();
+        if (perm && perm.display !== "granted") return;
+        const notes = [];
+        let id = 1;
+        const today = Core.todayKey();
+        for (const habit of state.habits) {
+          if (habit.archived || !habit.reminderTime) continue;
+          const [hh, mm] = habit.reminderTime.split(":").map(Number);
+          for (let d = 0; d < 14 && notes.length < 60; d++) {
+            const key = Core.addDays(today, d);
+            if (!Core.isScheduled(habit, key)) continue;
+            const e = (state.checkins[habit.id] || {})[key];
+            if (Core.isDone(habit, e) || (e && (e.status === "rest" || e.status === "skip"))) continue;
+            if (d === 0 && habit.schedule === "weekly" &&
+                Core.weekProgress(habit, state.checkins[habit.id] || {}, today).met) continue;
+            const [y, mo, da] = key.split("-").map(Number);
+            const at = new Date(y, mo - 1, da, hh, mm); // local wall-clock, DST handled by OS
+            if (at.getTime() <= Date.now()) continue;
+            notes.push({ id: id++, title: "HabitForge reminder",
+              body: `${habit.name} is due${habit.cue ? " — " + habit.cue : ""}.`,
+              schedule: { at, allowWhileIdle: true } });
+          }
+        }
+        if (notes.length) await plugin.schedule({ notifications: notes });
+      } catch { /* in-app banner remains the fallback */ }
+    }, 600);
   }
   const reminderTimer = setInterval(checkReminders, 30000);
-  const midnightTimer = setInterval(() => {
-    // Re-render shortly after local midnight so "today" rolls over.
-    const now = new Date();
-    if (now.getHours() === 0 && now.getMinutes() === 0 && view === "today" && !modalStack.length) render();
-  }, 30000);
+  /* Day rollover: local midnight, waking after sleep, or timezone travel
+     while open. Any change of local calendar day re-renders and resets
+     per-day reminder state. */
+  let lastDay = Core.todayKey();
+  function checkDayRollover() {
+    const nowDay = Core.todayKey();
+    if (nowDay !== lastDay) {
+      lastDay = nowDay;
+      calCursor = nowDay.slice(0, 7);
+      persistFired();
+      if (!modalStack.length) render();
+      checkReminders();
+    }
+  }
+  const midnightTimer = setInterval(checkDayRollover, 20000);
   function cleanup() {
     clearInterval(reminderTimer);
     clearInterval(midnightTimer);
+    if (nativeTimer) clearTimeout(nativeTimer);
     if (saveTimer) { clearTimeout(saveTimer); save(true); }
     if (toastTimer) clearTimeout(toastTimer);
     if (audioCtx) { audioCtx.close().catch(() => {}); audioCtx = null; }
   }
   window.addEventListener("pagehide", cleanup);
-  document.addEventListener("visibilitychange", () => { if (document.hidden) { if (saveTimer) save(true); } else checkReminders(); });
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) { if (saveTimer) save(true); }
+    else { checkDayRollover(); checkReminders(); }
+  });
 
   /* ---------- Install prompt + service worker (installed app shell) ---------- */
   let installPrompt = null;
@@ -1015,4 +1302,5 @@
   try { history.replaceState({ view: "today" }, ""); } catch { /* ignore */ }
   render();
   checkReminders();
+  scheduleNativeReminders();
 })();

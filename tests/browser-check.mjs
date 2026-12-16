@@ -206,6 +206,86 @@ try {
   await evalJs(`[...document.querySelectorAll('.nav-item')].find(b=>b.textContent.includes('Goals')).click()`);
   await wait(300);
   check("empty Goals offers first goal", await evalJs(`[...document.querySelectorAll('button')].some(b=>b.textContent==='Create your first goal')`));
+
+  // Templates, daily note, future-day guard, delete undo
+  await evalJs(`[...document.querySelectorAll('.nav-item')].find(b=>b.textContent.includes('Today')).click()`);
+  await wait(300);
+  check("daily note card on Today", await evalJs(`document.body.textContent.includes('Daily note')`));
+  await evalJs(`[...document.querySelectorAll('button')].find(b=>b.textContent==='Add note').click()`);
+  await wait(300);
+  await evalJs(`(()=>{const t=document.querySelector('.modal textarea');t.value='Good energy today';t.dispatchEvent(new Event('input',{bubbles:true}));})()`);
+  await evalJs(`[...document.querySelectorAll('.modal button')].find(b=>b.textContent==='Save note').click()`);
+  await wait(400);
+  check("daily note saved and shown", await evalJs(`document.body.textContent.includes('Good energy today')`));
+  await evalJs(`document.querySelector('#addBtn').click()`);
+  await wait(300);
+  check("templates offered in editor", await evalJs(`[...document.querySelectorAll('.modal button')].some(b=>b.textContent==='Walk 8000 steps')`));
+  await evalJs(`[...document.querySelectorAll('.modal button')].find(b=>b.textContent==='Walk 8000 steps').click()`);
+  await wait(200);
+  check("template fills editor", await evalJs(`document.querySelector('.modal input').value==='Walk 8000 steps'`));
+  await evalJs(`[...document.querySelectorAll('.modal button')].find(b=>b.textContent==='Create habit').click()`);
+  await wait(400);
+  check("template habit created", await evalJs(`document.body.textContent.includes('Walk 8000 steps')`));
+  await evalJs(`[...document.querySelectorAll('.nav-item')].find(b=>b.textContent.includes('Calendar')).click()`);
+  await wait(300);
+  await evalJs(`[...document.querySelectorAll('button')].find(b=>b.textContent.includes('Next')).click()`);
+  await wait(300);
+  await evalJs(`document.querySelectorAll('.cal-day')[20].click()`);
+  await wait(300);
+  check("future day cannot be checked in", await evalJs(`document.body.textContent.includes('future day') && [...document.querySelectorAll('.modal .check-btn')].every(b=>b.disabled)`));
+  await evalJs(`document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))`);
+  await wait(400);
+  await evalJs(`[...document.querySelectorAll('.nav-item')].find(b=>b.textContent.includes('Habits')).click()`);
+  await wait(300);
+  await evalJs(`[...document.querySelectorAll('button')].filter(b=>b.textContent==='Delete')[0].click()`);
+  await wait(300);
+  await evalJs(`[...document.querySelectorAll('.modal button')].find(b=>b.textContent==='Delete habit').click()`);
+  await wait(400);
+  check("delete offers undo", await evalJs(`!!document.querySelector('.toast-undo')`));
+  await evalJs(`document.querySelector('.toast-undo').click()`);
+  await wait(400);
+  check("undo restores deleted habit", await evalJs(`document.body.textContent.includes('Stretch')`));
+  // Import preview with merge
+  await evalJs(`[...document.querySelectorAll('.nav-item')].find(b=>b.textContent.includes('Settings')).click()`);
+  await wait(300);
+  await evalJs(`(async()=>{
+    const backup=JSON.stringify({app:'HabitForge',kind:'habitforge-backup',version:2,data:{
+      habits:[{id:'imp1',name:'Imported habit',startDate:'2026-01-01'}],
+      checkins:{imp1:{'2026-01-01':{status:'done',value:1,updatedAt:5}}},goals:[],dailyNotes:{},settings:{}}});
+    const input=document.querySelector('input[type=file]');
+    const dt=new DataTransfer(); dt.items.add(new File([backup],'backup.json',{type:'application/json'}));
+    input.files=dt.files; input.dispatchEvent(new Event('change',{bubbles:true}));
+  })()`);
+  await wait(600);
+  check("import preview shows counts and merge choice", await evalJs(`document.body.textContent.includes('Import backup — preview') && document.body.textContent.includes('Backup file: 1 habits, 1 check-ins') && [...document.querySelectorAll('.modal button')].some(b=>b.textContent==='Merge into my data')`));
+  await evalJs(`[...document.querySelectorAll('.modal button')].find(b=>b.textContent==='Merge into my data').click()`);
+  await wait(500);
+  await evalJs(`[...document.querySelectorAll('.nav-item')].find(b=>b.textContent.includes('Habits')).click()`);
+  await wait(300);
+  check("merge keeps current and adds imported", await evalJs(`document.body.textContent.includes('Imported habit') && document.body.textContent.includes('Stretch')`));
+  // Reminder banner + snooze persistence
+  await evalJs(`(()=>{const s=JSON.parse(localStorage.getItem('habitforge.v1'));s.settings.notifications=true;
+    s.habits.push({id:'rem1',name:'Reminder habit',type:'binary',schedule:'daily',weekdays:[1,2,3,4,5],category:'Health',target:1,unit:'',weeklyTarget:3,intervalDays:2,graceDays:1,cue:'',reminderTime:'00:00',startDate:'2020-01-01',archived:false,createdAt:1,sortOrder:99});
+    localStorage.setItem('habitforge.v1',JSON.stringify(s));localStorage.removeItem('habitforge.reminders');})()`);
+  await send("Page.reload"); await wait(1500);
+  check("reminder banner appears", await evalJs(`document.body.textContent.includes('Reminder: Reminder habit')`));
+  await evalJs(`[...document.querySelectorAll('button')].find(b=>b.textContent==='Snooze 1 hour').click()`);
+  await wait(400);
+  check("snooze hides banner and persists", await evalJs(`!document.body.textContent.includes('Reminder: Reminder habit') && (localStorage.getItem('habitforge.reminders')||'').includes('until')`));
+  await send("Page.reload"); await wait(1500);
+  check("snooze survives restart", await evalJs(`!document.body.textContent.includes('Reminder: Reminder habit')`));
+  // Quota failure is loud and persistent
+  await evalJs(`(()=>{window.__origSet=localStorage.setItem.bind(localStorage);
+    localStorage.setItem=(k,v)=>{if(k==='habitforge.v1')throw new DOMException('quota','QuotaExceededError');return window.__origSet(k,v);};})()`);
+  await evalJs(`document.querySelector('.check-btn[aria-pressed="false"]')?.click()`);
+  await wait(800);
+  check("storage failure banner shown", await evalJs(`document.body.textContent.includes('Data safety warning') && document.body.textContent.includes('only in memory')`));
+  await evalJs(`localStorage.setItem=window.__origSet`);
+  // Corrupt stored data preserved with warning
+  await evalJs(`localStorage.setItem('habitforge.v1','{corrupt!!');localStorage.removeItem('habitforge.corrupt-backup')`);
+  await send("Page.reload"); await wait(1500);
+  check("corrupt data warning + original preserved", await evalJs(`document.body.textContent.includes('Data safety warning') && localStorage.getItem('habitforge.corrupt-backup')==='{corrupt!!'`));
+  await evalJs(`localStorage.removeItem('habitforge.v1');localStorage.removeItem('habitforge.corrupt-backup');localStorage.removeItem('habitforge.reminders');localStorage.removeItem('habitforge.pre-import')`);
 } finally {
   ws.close(); chrome.kill("SIGKILL"); server.close();
 }

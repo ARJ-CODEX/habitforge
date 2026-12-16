@@ -4,6 +4,22 @@ All notable changes to HabitForge are recorded here. Format follows Keep a Chang
 
 ## [Unreleased]
 
+### Fixed
+- Grace days now forgive consecutive misses and are replenished by a completion (previously consumed for the whole streak).
+- Times-per-week habits are judged by the week in rates, strength, Today summary, calendar, heatmap, and reminders (a perfect 3x/week habit no longer shows about 43%).
+- Future days and days before a habit's start date can no longer be checked in; future entries no longer inflate statistics; rates show 100% only when complete.
+- Compact check-in storage/backup format (legacy backups still import) so years of history fit device storage and every export stays re-importable; import limit raised to 20 MB with a newer-version guard.
+- Damaged stored data is preserved with a visible warning instead of being silently overwritten; storage-full save failures show a persistent warning.
+- CSV export neutralises spreadsheet formula injection; prototype-polluting ids are rejected; long names no longer split emoji.
+- Day rollover now handles waking after sleep and time-zone travel while open, not only the midnight minute.
+
+### Added
+- Import preview with merge-or-replace, automatic pre-import snapshot, and undo (also in Settings).
+- Undo for habit/goal deletion, check-in removal, sample removal, and delete-all.
+- Reminder banner with Done / Snooze 1 hour (max 3/day) / Dismiss today, persisted across restarts; Android system-scheduled reminders for the next 14 days via Capacitor.
+- Starter habit templates and a daily note (Today and calendar days), included in backups and CSV.
+- Definitions section in the in-app guide and GUIDE.md (day, done, partial, missed, rest/skip, grace, weekly judging, quantities).
+
 ### Added
 - Pro and support path: dedicated **Pro** screen with current-plan status and a clear free-versus-Pro comparison (free remains the complete app — habits, streaks, calendar, statistics, goals, reminders, backup/export). Pro adds advanced cross-habit insights in Statistics and a 52-week habit heatmap, gated by a `FEATURES`/`entitlements()` feature-flag architecture in `core.js`.
 - License-key activation (`HF-PRO-XXXX-XXXX-XXXX-XXXX`) with honest local-only validation (format + checksum, offline, no server/account, explicitly not copy protection); only the key's last group and a fingerprint are stored, backups never carry the license, and removing it never touches habit data.

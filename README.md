@@ -27,8 +27,8 @@ The same app can also be installed from a supporting browser via the in-app **In
 - Streaks that forgive: configurable grace days, deliberate rest/skip days, and a habit-strength score that decays gently instead of resetting to zero after one miss.
 - Calendar with per-day review and correction, 26-week heatmaps, 7/30/90-day completion rates, weekday patterns, current/best streaks, and milestones up to 365 days.
 - Goals for streaks, totals, or 30-day completion rate, with optional deadlines.
-- Reminders once per due, unfinished habit; categories and filtering; archiving with history kept.
-- JSON backup export/import (validated, size-limited) and CSV export of every check-in.
+- Reminders once per due, unfinished habit with snooze (max 3/day) and dismiss, remembered across restarts; Android system-scheduled reminders for 14 days; categories and filtering; archiving with history kept; starter templates and a daily note.
+- JSON backup export/import with preview, merge-or-replace, pre-import snapshot, and undo (validated, 20 MB limit, compact format so years of history stay re-importable); CSV export of every check-in and daily note.
 - Dates stored as local calendar dates, so time-zone travel does not shift history.
 - First-run welcome that explains the sample habits (keep, remove, or create your own), helpful empty states with a clear next action on every screen, and a habit editor that shows only the fields your choices need.
 - Clear chain menu, Back/Close/Escape and Android/browser back support, unsaved-change confirmations, keyboard access, visible focus, large touch targets, and reduced-motion support.
@@ -74,7 +74,7 @@ GitHub Actions workflows build the Android APK (`.github/workflows/android.yml`)
 
 - Android release builds are unsigned unless signing secrets are configured; the debug APK is installable for direct use. Store distribution requires a signed release build (AAB) with the owner's key.
 - Windows builds are unsigned unless a code-signing certificate is configured, so SmartScreen may warn on first run.
-- Reminder timing depends on OS notification permission and battery policy; reminders also appear in-app while HabitForge is open.
+- Reminder timing depends on OS notification permission and battery policy (Android Doze can defer; force-stop cancels scheduling until reopened; Windows reminders fire while HabitForge runs); an in-app reminder banner with snooze/dismiss is the reliable fallback.
 - Data is local only. Export a JSON backup before changing devices or reinstalling.
 
 ## License

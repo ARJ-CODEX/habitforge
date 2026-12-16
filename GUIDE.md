@@ -24,6 +24,10 @@ On **Today**, tap the gold circle to complete a habit; tap a habit's name to see
 
 Streaks count completed scheduled days; today never breaks a streak early. Grace days forgive occasional misses without adding to the count. Rest/skip days never break a streak and are excluded from completion rates. Habit strength (0–100) rises with completions and decays gently after misses. Weekly habits count completed weeks.
 
+## 4a. What counts: definitions
+
+A day is your local calendar day (midnight to midnight where you are); history is stored by calendar date, so time-zone travel never moves past check-ins, and Today rolls over if midnight or a time-zone change happens while the app is open. Future days and days before a habit's start date cannot be checked in (move the start date earlier to backfill). **Done** = target reached; **partial** progress is shown but is not done; **missed** = a scheduled day that ended without done/rest/skip; **rest/skip** are the same deliberate pause (never breaks a streak, excluded from rates, does not add to the streak). **Grace days** forgive that many *consecutive* misses and are replenished by a completion. **Times-per-week** habits are judged by the week: no day is an individual miss, the card shows weekly progress, a met target stops counting against Today and stops reminders, and rates compare completions with the expected number (perfect 3×/week = 100%). Rates show 100% only when every counted day was done. Count/duration habits store one total per day (type the total or quick-add repeatedly); over-target values are kept. Avoid habits count each tapped day as success. Starter templates in **New habit** fill editable defaults, and the **daily note** (Today or any calendar day) is one note per day, included in backups/CSV.
+
 ## 5. Calendar and heatmap
 
 **Calendar** shows gold (done), grey (rest), and red (missed) dots per habit; tap any day to review or correct check-ins. Habit detail shows a 26-week heatmap and full statistics.
@@ -34,7 +38,7 @@ Streaks count completed scheduled days; today never breaks a streak early. Grace
 
 ## 7. Reminders
 
-Enable notifications in **Settings** and set a reminder time per habit. HabitForge reminds once per due, unfinished habit per day. Allow the Android notification permission or Windows notification setting; exact timing depends on the OS and battery policy.
+Enable notifications in **Settings** and set a reminder time per habit. HabitForge reminds once per due, unfinished habit per day, with an in-app banner offering **Done**, **Snooze 1 hour** (up to 3 per day), and **Dismiss today**; snooze/dismissal survive restarts. On Android reminders are scheduled with the system for the next 14 days and completing a habit cancels its pending reminder; Doze/battery policy can defer delivery and force-stopping cancels scheduling until reopened. On Windows reminders appear while HabitForge runs. A reminder in a daylight-saving gap fires after the gap; the repeated autumn hour does not remind twice.
 
 ## 8. Categories and archiving
 
@@ -42,11 +46,11 @@ Filter habits by category on the **Habits** screen. Archive habits you stop trac
 
 ## 9. Backup, export, import
 
-In **Settings**, export a JSON backup or CSV of all check-ins. Import validates the file (2 MB limit) and asks before replacing current data. Keep backups before changing devices. Dates are local calendar dates, safe across time zones.
+In **Settings**, export a JSON backup or CSV of all check-ins and daily notes. Import shows a preview (habits, check-ins, date range, goals, daily notes versus your current data), then **Merge** (recommended: keeps your settings and habit definitions, adds new habits, newer check-in wins per day) or **Replace**. A pre-import snapshot is saved on the device and the import can be undone afterwards or in Settings. Files are validated (20 MB limit); hostile files are rejected without changing data, and newer-version backups ask you to update first. Keep backups before changing devices. Dates are local calendar dates, safe across time zones.
 
 ## 10. Data safety
 
-No account, no tracking, no network requirement. Data stays on the device; uninstalling deletes it, so keep backups. Damaged stored data is repaired where possible instead of blocking startup.
+No account, no tracking, no network requirement. Data stays on the device; uninstalling deletes it, so keep backups. Damaged stored data is preserved on-device with a visible warning instead of being silently overwritten; if saving fails (storage full) a persistent warning stays until you export and free space. Deletions, delete-all, and imports can be undone from the message right after.
 
 ## 11. Navigation and accessibility
 
@@ -56,7 +60,7 @@ Chain menu: Today, Habits, Calendar, Stats, Goals, Pro, Guide, Settings. Each sc
 
 - **No reminder:** check due/unfinished status, reminder time, notification permission, and battery restrictions.
 - **Streak looks wrong:** check the calendar for rest/grace days and schedule exclusions; weekly habits count weeks.
-- **Import failed:** use a HabitForge JSON backup under 2 MB; CSV is export-only.
+- **Import failed:** use a HabitForge JSON backup under 20 MB; CSV is export-only. A newer-version backup needs a HabitForge update first.
 - **Install blocked:** Android — allow installs from the source once. Windows — verify the source before bypassing SmartScreen.
 
 ## 13. Free, Pro, and support
