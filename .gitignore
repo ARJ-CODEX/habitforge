@@ -1,0 +1,6 @@
+node_modules/
+dist/
+mobile/www/
+mobile/android/
+desktop/dist/
+*.log
