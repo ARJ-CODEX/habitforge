@@ -73,6 +73,7 @@
     { title: "About and project page", body: [
       "HabitForge by A.R.J. Copyright (c) A.R.J. All rights reserved.",
       "Project page: https://github.com/ARJ-CODEX/habitforge"
-    ]}
+    ]},
+    { title: "Bug reports and contributor credit", body: ["A person who submits a valid bug report that A.R.J verifies may opt in to public credit as a development contributor. With explicit consent, the chosen display name and GitHub profile may be listed in CONTRIBUTORS.md and linked from the README or guide.", "Credit is never added without both verification and consent. Reporters may remain anonymous or use a pseudonym. Do not include passwords, API keys, private files, personal data, or unredacted security details in a public report. Duplicate, spam, self-promotional, abusive, or unverifiable reports are not eligible for credit.", "Contributor credit is recognition only. It does not transfer ownership, copyright, licensing rights, payment rights, or project decision authority. A.R.J remains the owner of this app. A credited contributor may request correction or removal of their public credit. See CONTRIBUTING.md for the reporting and opt-in process."] }
   ];
 })(typeof self !== "undefined" ? self : this);

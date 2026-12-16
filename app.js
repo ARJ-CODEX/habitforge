@@ -8,6 +8,8 @@
   const REMINDER_KEY = "habitforge.reminders";
   let storageError = false;
   let recoveredCorrupt = false;
+  let corruptRaw = null;
+  let corruptPreserved = true;
   const $ = (s, r = document) => r.querySelector(s);
   const REPO_URL = "https://github.com/ARJ-CODEX/habitforge";
   const SAMPLE_IDS = ["h_read", "h_walk", "h_meditate"];
@@ -19,10 +21,14 @@
     if (!raw) return Core.defaultState();
     try { return Core.deserializeState(raw); }
     catch {
-      // Never silently overwrite damaged data: keep the original bytes for
-      // recovery/export, then start from samples with a visible warning.
+      // Never silently overwrite damaged data: keep the latest original
+      // bytes for recovery/export, then start from samples with a warning.
+      // If the copy cannot be stored, save() refuses to overwrite the only
+      // copy until the user downloads it or dismisses the warning.
       recoveredCorrupt = true;
-      try { if (!localStorage.getItem(CORRUPT_KEY)) localStorage.setItem(CORRUPT_KEY, raw); } catch { /* full */ }
+      corruptRaw = raw;
+      try { localStorage.setItem(CORRUPT_KEY, raw); corruptPreserved = true; }
+      catch { corruptPreserved = false; }
       return Core.defaultState();
     }
   }
@@ -41,6 +47,11 @@
     statsCache.clear();
     const write = () => {
       saveTimer = null;
+      if (recoveredCorrupt && !corruptPreserved) {
+        if (!storageError) { storageError = true; render(); }
+        toast("Saving is paused so the damaged original data is not overwritten. Download it or dismiss the warning first.");
+        return false;
+      }
       try {
         localStorage.setItem(STORE_KEY, Core.serializeState(state, true));
         if (storageError) { storageError = false; render(); }
@@ -54,9 +65,10 @@
         return false;
       }
     };
-    if (immediate) { if (saveTimer) clearTimeout(saveTimer); write(); return; }
+    if (immediate) { if (saveTimer) clearTimeout(saveTimer); saveTimer = null; return write(); }
     if (saveTimer) clearTimeout(saveTimer);
     saveTimer = setTimeout(write, 250);
+    return true;
   }
 
   /* ---------- DOM helpers (no HTML injection of user data) ---------- */
@@ -96,19 +108,32 @@
   /* Snapshot-before-destructive-action undo (soft delete). */
   function snapshotState() { return JSON.parse(JSON.stringify(state)); }
   function undoTo(snapshot, msg) {
-    return () => { state = Core.normalizeState(snapshot); detailHabitId = null; save(true); render(); toast(msg); };
+    return () => {
+      state = Core.normalizeState(snapshot); detailHabitId = null;
+      const saved = save(true); render();
+      toast(saved ? msg : "Restored in memory only: saving is failing. Export a backup now.");
+    };
   }
   function storageBanner() {
     if (!storageError && !recoveredCorrupt) return null;
     const text = storageError
       ? "Saving is failing (storage full or unavailable). Your latest changes are only in memory — export a backup now, then free space and make any change to retry saving."
-      : "Stored data was damaged and could not be read. HabitForge started from sample habits and kept the damaged original on this device. Export a backup of the current data, and import a good backup if you have one.";
+      : corruptPreserved
+        ? "Stored data was damaged and could not be read. HabitForge started from sample habits and kept the damaged original on this device. Export a backup of the current data, and import a good backup if you have one."
+        : "Stored data was damaged and could not be read, and a recovery copy could not be stored (storage full). Saving is paused so the damaged original is not overwritten. Download the damaged original, then dismiss this warning to resume saving.";
     return h("section", { class: "card storage-banner", role: "alert" },
       h("strong", {}, "Data safety warning"), h("p", {}, text),
       h("div", { class: "card-actions" },
-        btn("Export JSON backup", "gold-btn", () =>
-          download(`habitforge-backup-${Core.todayKey()}.json`, JSON.stringify(Core.exportState(state)), "application/json")),
-        btn("Dismiss", "ghost-btn", () => { recoveredCorrupt = false; if (!storageError) render(); })));
+        btn("Export JSON backup", "gold-btn", () => exportBackup()),
+        corruptRaw ? btn("Download damaged original", "ghost-btn", () => {
+          download(`habitforge-damaged-${Core.todayKey()}.json`, corruptRaw, "application/json");
+          corruptPreserved = true;
+        }) : null,
+        btn("Dismiss", "ghost-btn", () => {
+          recoveredCorrupt = false; corruptRaw = null; corruptPreserved = true;
+          if (storageError) { storageError = false; save(true); }
+          render();
+        })));
   }
 
   /* ---------- Navigation with browser/Android back ---------- */
@@ -756,6 +781,16 @@
     document.body.append(a); a.click(); a.remove();
     setTimeout(() => URL.revokeObjectURL(url), 4000);
   }
+  function exportBackup() {
+    const text = JSON.stringify(Core.exportState(state));
+    download(`habitforge-backup-${Core.todayKey()}.json`, text, "application/json");
+    const bytes = new TextEncoder().encode(text).length;
+    if (bytes > Core.LIMITS.importBytes)
+      toast("Backup exported, but it is larger than the 20 MB import limit. Remove old check-in notes before relying on it for restore.");
+    else if (bytes > 4500000)
+      toast("Backup exported. It is large and may exceed local storage on another device; keep it safe.");
+    else toast("Backup exported.");
+  }
 
   function renderSettings(root) {
     const s = state.settings;
@@ -789,8 +824,7 @@
       h("h2", { class: "section", style: "margin-top:0" }, "Backup and data"),
       h("p", { class: "meta" }, "Your data lives only on this device. Export a backup before changing devices or reinstalling."),
       h("div", { class: "card-actions" },
-        btn("Export JSON backup", "gold-btn", () =>
-          download(`habitforge-backup-${Core.todayKey()}.json`, JSON.stringify(Core.exportState(state)), "application/json")),
+        btn("Export JSON backup", "gold-btn", () => exportBackup()),
         btn("Export CSV", "ghost-btn", () =>
           download(`habitforge-checkins-${Core.todayKey()}.csv`, Core.exportCsv(state), "text/csv"))));
     const file = h("input", { type: "file", accept: ".json,application/json", "aria-label": "Import JSON backup", style: "margin-top:14px;max-width:100%" });
@@ -811,8 +845,15 @@
       btn("Undo last import (restore pre-import data)", "ghost-btn", () => {
         try {
           const snap = Core.parseImport(localStorage.getItem(PRE_IMPORT_KEY));
+          const before = snapshotState();
           const pro = state.pro; state = snap; state.pro = pro; state.settings.onboarded = true;
-          localStorage.removeItem(PRE_IMPORT_KEY); save(true); render(); toast("Pre-import data restored.");
+          if (!save(true)) {
+            state = Core.normalizeState(before); render();
+            toast("Storage is full, so the pre-import data was not restored. The snapshot is kept; export a backup and free space first.");
+            return;
+          }
+          try { localStorage.removeItem(PRE_IMPORT_KEY); } catch { /* ignore */ }
+          render(); toast("Pre-import data restored.");
         } catch { toast("The pre-import snapshot could not be read."); }
       })));
     data.append(h("h3", { class: "danger-head" }, "Start over"),
@@ -1007,6 +1048,7 @@
       };
       const clean = Core.normalizeHabit(raw, new Set(state.habits.filter((x) => !habit || x.id !== habit.id).map((x) => x.id)));
       if (!clean) { toast("Give the habit a name first."); name.focus(); return; }
+      if (!habit && state.habits.length >= Core.LIMITS.habits) { toast(`Habit limit reached (${Core.LIMITS.habits}). Delete or archive habits you no longer need first.`); return; }
       if (schedule.value === "weekdays" && !selectedDays.size) { toast("Pick at least one weekday."); return; }
       if (habit) state.habits = state.habits.map((x) => (x.id === habit.id ? clean : x));
       else { state.habits.push(clean); state.settings.onboarded = true; }
@@ -1037,6 +1079,7 @@
       btn("Back", "ghost-btn", () => closeModal()),
       btn(goal ? "Save changes" : "Create goal", "primary-btn", () => {
         if (!title.value.trim()) { toast("Give the goal a title."); title.focus(); return; }
+        if (!goal && state.goals.length >= Core.LIMITS.goals) { toast(`Goal limit reached (${Core.LIMITS.goals}). Delete a goal first.`); return; }
         const clean = {
           id: goal ? goal.id : Core.uid("g"), title: title.value.trim(), habitId: habitSel.value,
           metric: metric.value, target: Math.max(1, Number(target.value) || 1),
@@ -1086,27 +1129,54 @@
     const cur = Core.importSummary(state), inc = Core.importSummary(imported);
     const line = (label, x) => `${label}: ${x.habits} habits, ${x.checkins} check-ins` +
       (x.earliest ? ` (${x.earliest} to ${x.latest})` : "") + `, ${x.goals} goals, ${x.dailyNotes} daily notes.`;
-    let snapshotOk = false;
-    try {
-      localStorage.setItem(PRE_IMPORT_KEY, JSON.stringify(Core.exportState(state)));
-      snapshotOk = true;
-    } catch { /* quota: merge/replace still offered with undo in memory */ }
+    const meta = imported.importMeta || { droppedHabits: 0, droppedGoals: 0 };
+    const newHabits = imported.habits.filter((x) => !state.habits.some((y) => y.id === x.id)).length;
+    const mergeOverflow = Math.max(0, newHabits - Math.max(0, Core.LIMITS.habits - state.habits.length));
     const apply = (mode) => {
       const before = snapshotState();
       const pro = state.pro;
+      /* Snapshot only now, not when the preview opens: cancelling a preview
+         must not destroy the undo snapshot of an earlier import. If the
+         snapshot cannot be stored and there is data to lose, stop. */
+      let previousSnapshot = null;
+      try { previousSnapshot = localStorage.getItem(PRE_IMPORT_KEY); } catch { /* ignore */ }
+      try {
+        localStorage.setItem(PRE_IMPORT_KEY, JSON.stringify(Core.exportState(state)));
+      } catch {
+        if (state.habits.length || Object.keys(state.checkins).length) {
+          toast("A pre-import snapshot could not be saved (storage full), so nothing was changed. Export a backup first, then import again.");
+          return;
+        }
+      }
       state = mode === "merge" ? Core.mergeStates(state, imported) : imported;
+      const dropped = state.mergeMeta ? state.mergeMeta.droppedHabits + state.mergeMeta.droppedGoals : 0;
       state.pro = pro; state.settings.onboarded = true; detailHabitId = null;
-      save(true); forceCloseModal(); render();
-      toast(mode === "merge" ? "Backup merged into your data." : "Backup imported (replaced current data).",
+      if (!save(true)) {
+        state = Core.normalizeState(before);
+        try {
+          if (previousSnapshot) localStorage.setItem(PRE_IMPORT_KEY, previousSnapshot);
+          else localStorage.removeItem(PRE_IMPORT_KEY);
+        } catch { /* keep the snapshot that exists */ }
+        save(true); render();
+        toast("Storage is full, so the import was rolled back. Your data is unchanged. Export a backup and free space first.");
+        return;
+      }
+      forceCloseModal(); render();
+      toast((mode === "merge" ? "Backup merged into your data." : "Backup imported (replaced current data).") +
+        (dropped ? ` ${dropped} record(s) were skipped because a limit was reached.` : ""),
         undoTo(before, "Import undone. Your previous data was restored."));
     };
     openModal("Import backup — preview", h("div", {},
       h("p", {}, line("Backup file", inc)),
       h("p", {}, line("Current data", cur)),
       h("p", { class: "meta" }, "Merge (recommended) keeps your current habit settings, goals, and settings, adds new habits and goals, and for the same habit and day keeps the newer check-in. Replace discards current data for the backup. Your Pro license stays on this device either way."),
-      h("p", { class: "meta" }, snapshotOk
-        ? "A snapshot of your current data was saved on this device first; you can undo from the message after importing, or later in Settings."
-        : "Warning: a pre-import snapshot could not be saved (storage full). Undo will only be available from the message right after importing — export a backup first if unsure.")), [
+      meta.droppedHabits || meta.droppedGoals
+        ? h("p", { class: "meta" }, `Warning: ${meta.droppedHabits} habit(s) and ${meta.droppedGoals} goal(s) in the file were invalid or over the limit and will be skipped.`)
+        : null,
+      mergeOverflow
+        ? h("p", { class: "meta" }, `Warning: merging would skip ${mergeOverflow} new habit(s) because the habit limit is ${Core.LIMITS.habits}.`)
+        : null,
+      h("p", { class: "meta" }, "A snapshot of your current data is saved on this device before anything changes; you can undo from the message after importing, or later in Settings. If that snapshot cannot be saved, the import stops and nothing changes.")), [
       btn("Cancel", "ghost-btn", () => closeModal()),
       btn("Replace my data", "danger-btn", () => apply("replace")),
       btn("Merge into my data", "primary-btn", () => apply("merge"))
@@ -1142,7 +1212,10 @@
      app being closed. The in-app banner is the reliable path; OS delivery
      still depends on permission and battery policy (Doze can defer). */
   let fired = {};
-  try { fired = JSON.parse(localStorage.getItem(REMINDER_KEY) || "{}") || {}; } catch { fired = {}; }
+  try {
+    const parsedFired = JSON.parse(localStorage.getItem(REMINDER_KEY) || "{}");
+    fired = parsedFired && typeof parsedFired === "object" && !Array.isArray(parsedFired) ? parsedFired : {};
+  } catch { fired = {}; }
   function persistFired() {
     const today = Core.todayKey();
     for (const [id, f] of Object.entries(fired))
@@ -1271,6 +1344,38 @@
   document.addEventListener("visibilitychange", () => {
     if (document.hidden) { if (saveTimer) save(true); }
     else { checkDayRollover(); checkReminders(); }
+  });
+
+  /* Multi-tab: another tab's save must not be silently overwritten by this
+     tab's stale state. Adopt the newer state (merging a pending local
+     check-in first), and adopt reminder snooze/dismiss state too. */
+  window.addEventListener("storage", (e) => {
+    if (e.key === REMINDER_KEY && e.newValue) {
+      try {
+        const parsed = JSON.parse(e.newValue);
+        if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) { fired = parsed; renderReminderBar(); }
+      } catch { /* ignore damaged reminder state */ }
+      return;
+    }
+    if (e.key !== STORE_KEY || !e.newValue) return;
+    let external;
+    try { external = Core.deserializeState(e.newValue); }
+    catch { toast("Data changed in another tab but could not be read. This tab kept its current data."); return; }
+    if (saveTimer) {
+      clearTimeout(saveTimer); saveTimer = null;
+      state = Core.mergeStates(external, state);
+      statsCache.clear();
+      save(true);
+      toast("Data changed in another tab. Both tabs' check-ins were merged.");
+    } else {
+      state = external;
+      statsCache.clear();
+      toast("Data updated from another tab.");
+    }
+    if (detailHabitId && !state.habits.some((x) => x.id === detailHabitId)) detailHabitId = null;
+    render();
+    checkReminders();
+    scheduleNativeReminders();
   });
 
   /* ---------- Install prompt + service worker (installed app shell) ---------- */

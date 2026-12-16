@@ -1,10 +1,19 @@
 # Changelog
 
+## Unreleased
+
+- Added an opt-in contributor-credit policy for verified bug reporters, with consent, privacy, and anti-spam safeguards.
+
+
 All notable changes to HabitForge are recorded here. Format follows Keep a Changelog; versions follow Semantic Versioning.
 
 ## [Unreleased]
 
 ### Fixed
+- Multi-tab edits are adopted/merged instead of being overwritten by a stale tab; reminder snooze/dismiss state syncs across tabs.
+- Import now rolls back on storage-full, snapshots only when applied (cancelling a preview keeps the earlier undo), and reports records skipped by limits; invalid records no longer consume habit/goal budgets.
+- If a recovery copy of damaged data cannot be stored, saving pauses until the damaged original is downloaded or the warning is dismissed.
+- Service worker installs even if a binary icon is missing; pages are network-first with offline fallback. Narrow-screen and large-font overflow hardening.
 - Grace days now forgive consecutive misses and are replenished by a completion (previously consumed for the whole streak).
 - Times-per-week habits are judged by the week in rates, strength, Today summary, calendar, heatmap, and reminders (a perfect 3x/week habit no longer shows about 43%).
 - Future days and days before a habit's start date can no longer be checked in; future entries no longer inflate statistics; rates show 100% only when complete.

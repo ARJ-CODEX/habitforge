@@ -267,8 +267,8 @@
       let sorted = true;
       for (let i = 1; i < entries.length; i++) if (entries[i][0] < entries[i - 1][0]) { sorted = false; break; }
       if (!sorted) entries.sort((a, b) => (a[0] < b[0] ? -1 : 1));
-      for (const [key, c] of entries.slice(-LIMITS.checkinsPerHabit)) {
-        if (!c || typeof c !== "object" || Array.isArray(c)) continue;
+      const validEntries = entries.filter(([, c]) => c && typeof c === "object" && !Array.isArray(c));
+      for (const [key, c] of validEntries.slice(-LIMITS.checkinsPerHabit)) {
         const status = STATUSES.includes(c.status) ? c.status : "done";
         clean[key] = {
           status,
@@ -331,20 +331,29 @@
   function normalizeState(raw) {
     const src = raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {};
     const seen = new Set();
-    const habits = (Array.isArray(src.habits) ? src.habits : [])
-      .slice(0, LIMITS.habits).map((h) => normalizeHabit(h, seen)).filter(Boolean)
-      .sort((a, b) => a.sortOrder - b.sortOrder || a.createdAt - b.createdAt);
+    /* Filter-then-cap: invalid rows must not consume the habit/goal budget
+       and push valid records out of a restore. */
+    const habits = [];
+    for (const rawHabit of Array.isArray(src.habits) ? src.habits : []) {
+      if (habits.length >= LIMITS.habits) break;
+      const cleanHabit = normalizeHabit(rawHabit, seen);
+      if (cleanHabit) habits.push(cleanHabit);
+    }
+    habits.sort((a, b) => a.sortOrder - b.sortOrder || a.createdAt - b.createdAt);
     const habitIds = new Set(habits.map((h) => h.id));
     const goalSeen = new Set();
-    const goals = (Array.isArray(src.goals) ? src.goals : [])
-      .slice(0, LIMITS.goals).map((g) => normalizeGoal(g, goalSeen, habitIds)).filter(Boolean);
+    const goals = [];
+    for (const rawGoal of Array.isArray(src.goals) ? src.goals : []) {
+      if (goals.length >= LIMITS.goals) break;
+      const cleanGoal = normalizeGoal(rawGoal, goalSeen, habitIds);
+      if (cleanGoal) goals.push(cleanGoal);
+    }
     const s = src.settings && typeof src.settings === "object" ? src.settings : {};
     const dailyNotes = {};
     if (src.dailyNotes && typeof src.dailyNotes === "object" && !Array.isArray(src.dailyNotes)) {
-      for (const k of Object.keys(src.dailyNotes).filter(isDateKey).sort().slice(-LIMITS.dailyNotes)) {
-        const text = str(src.dailyNotes[k], LIMITS.dailyNote);
-        if (text) dailyNotes[k] = text;
-      }
+      const noteEntries = Object.keys(src.dailyNotes).filter(isDateKey).sort()
+        .map((k) => [k, str(src.dailyNotes[k], LIMITS.dailyNote)]).filter(([, text]) => text);
+      for (const [k, text] of noteEntries.slice(-LIMITS.dailyNotes)) dailyNotes[k] = text;
     }
     return {
       version: VERSION, habits, goals, dailyNotes,
@@ -664,13 +673,23 @@
     let parsed;
     try { parsed = JSON.parse(text); } catch { throw new Error("The selected file is not valid JSON."); }
     if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) throw new Error("The backup format is not recognized.");
-    if (typeof parsed.version === "number" && parsed.version > VERSION)
-      throw new Error("This backup was made by a newer HabitForge version. Update HabitForge, then import again.");
     const data = parsed.data && typeof parsed.data === "object" ? parsed.data : parsed;
+    if ((typeof parsed.version === "number" && parsed.version > VERSION) ||
+        (typeof data.version === "number" && data.version > VERSION))
+      throw new Error("This backup was made by a newer HabitForge version. Update HabitForge, then import again.");
     if (!Array.isArray(data.habits)) throw new Error("The backup does not contain habits.");
     const state = normalizeState(data);
     if (!state.habits.length) throw new Error("No valid habits were found in the backup.");
     state.pro = freePro(); // a backup can never import someone else's license
+    /* Informational only (non-enumerable, never serialized): records that
+       were invalid or over a limit, so the preview can warn instead of
+       truncating a restore silently. */
+    Object.defineProperty(state, "importMeta", { value: {
+      rawHabits: data.habits.length,
+      droppedHabits: Math.max(0, data.habits.length - state.habits.length),
+      rawGoals: Array.isArray(data.goals) ? data.goals.length : 0,
+      droppedGoals: Math.max(0, (Array.isArray(data.goals) ? data.goals.length : 0) - state.goals.length)
+    } });
     return state;
   }
   function importSummary(state) {
@@ -704,11 +723,18 @@
       }
     const goalIds = new Set(cur.goals.map((g) => g.id));
     const dailyNotes = { ...imp.dailyNotes, ...cur.dailyNotes };
-    return normalizeState({
+    const merged = normalizeState({
       habits, checkins, dailyNotes,
       goals: [...cur.goals, ...imp.goals.filter((g) => !goalIds.has(g.id))],
       settings: cur.settings, pro: cur.pro
     });
+    const mergedIds = new Set(merged.habits.map((h) => h.id));
+    const mergedGoalIds = new Set(merged.goals.map((g) => g.id));
+    Object.defineProperty(merged, "mergeMeta", { value: {
+      droppedHabits: imp.habits.filter((h) => !habitIds.has(h.id) && !mergedIds.has(h.id)).length,
+      droppedGoals: imp.goals.filter((g) => !goalIds.has(g.id) && !mergedGoalIds.has(g.id)).length
+    } });
+    return merged;
   }
   const csvCell = (v) => {
     let text = String(v ?? "");
@@ -732,6 +758,7 @@
 
   /* Reminder decision (pure, testable): fire once per habit per day. */
   function remindersDue(state, now = new Date(), fired = {}) {
+    if (!fired || typeof fired !== "object" || Array.isArray(fired)) fired = {};
     const today = todayKey(now);
     const hhmm = `${pad(now.getHours())}:${pad(now.getMinutes())}`;
     const out = [];
