@@ -1,6 +1,6 @@
 /* HabitForge offline shell. Copyright (c) A.R.J. All rights reserved. */
 "use strict";
-const CACHE = "habitforge-v5";
+const CACHE = "habitforge-v7";
 const ASSETS = ["./", "index.html", "style.css", "core.js", "guide.js", "app.js",
   "manifest.webmanifest", "icon.svg", "icon-192.png", "icon-512.png",
   "icon-maskable-512.png", "apple-touch-icon.png", "favicon.ico"];

@@ -81,6 +81,14 @@
       else if (v === true) el.setAttribute(k, "");
       else if (v !== false && v != null) el.setAttribute(k, String(v));
     }
+    if (tag === "input" && attrs.type === "number") {
+      el.lang = "en"; el.dir = "ltr";
+      if (!attrs.inputmode) el.inputMode = attrs.step === "any" ? "decimal" : "numeric";
+      el.addEventListener("input", () => {
+        const normalized = Core.normalizeDigits(el.value);
+        if (normalized !== el.value) el.value = normalized;
+      });
+    }
     for (const c of children.flat(9)) {
       if (c == null || c === false) continue;
       el.append(c.nodeType ? c : document.createTextNode(String(c)));
@@ -339,7 +347,7 @@
         value: entry && entry.value ? String(entry.value) : "", "aria-label": `${habit.name} value in ${habit.unit}`, placeholder: `0 ${habit.unit}` });
       const log = () => {
         if (!checkinAllowed(habit, key)) return;
-        const v = Math.min(Core.LIMITS.targetMax, Number(input.value));
+        const v = Math.min(Core.LIMITS.targetMax, Number(Core.normalizeDigits(input.value)));
         if (!Number.isFinite(v) || v < 0) { toast("Enter a valid number."); return; }
         if (v === 0) setCheckin(habit, key, null);
         else setCheckin(habit, key, { status: v >= habit.target ? "done" : "partial", value: v, note: entry ? entry.note : "" });
@@ -473,7 +481,7 @@
     const [y, m] = calCursor.split("-").map(Number);
     const first = `${y}-${String(m).padStart(2, "0")}-01`;
     const start = Core.weekStartKey(first, state.settings.weekStartsOn);
-    const monthName = new Date(y, m - 1, 1).toLocaleDateString(undefined, { month: "long", year: "numeric" });
+    const monthName = new Date(y, m - 1, 1).toLocaleDateString("en-US", { month: "long", year: "numeric" });
     const shift = (delta) => {
       const d = new Date(y, m - 1 + delta, 1);
       calCursor = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
@@ -671,7 +679,7 @@
     const status = h("section", { class: "card pro-card", "aria-label": "Your plan" },
       h("h2", { class: "section", style: "margin-top:0" }, isPro ? "HabitForge Pro is active" : "You are on the free plan"),
       h("p", {}, isPro
-        ? `Pro is active on this device${ent.pro.activatedAt ? " since " + new Date(ent.pro.activatedAt).toLocaleDateString() : ""} (license key ending ${ent.pro.keyLast4}). Thank you for supporting HabitForge.`
+        ? `Pro is active on this device${ent.pro.activatedAt ? " since " + new Date(ent.pro.activatedAt).toLocaleDateString("en-US") : ""} (license key ending ${ent.pro.keyLast4}). Thank you for supporting HabitForge.`
         : "The free plan is the complete habit tracker — habits, streaks, calendar, statistics, goals, reminders, and backup/export are all included, with no account and no ads. Pro only adds extras; nothing you use today is taken away."),
       h("p", { class: "meta" }, cfg.checkoutUrl
         ? "Pro is sold through the checkout page linked below. This app itself never takes or processes payment."
@@ -872,7 +880,7 @@
     root.append(data);
     const about = h("section", { class: "card", style: "margin-top:14px" },
       h("h2", { class: "section", style: "margin-top:0" }, "About"),
-      h("p", { class: "meta" }, "HabitForge 1.0.0 · FORGE · Copyright (c) A.R.J. All rights reserved. Installable on Android and Windows; works fully offline after installation."),
+      h("p", { class: "meta" }, "HabitForge 1.1.1 · FORGE · Copyright (c) A.R.J. All rights reserved. Installable on Android and Windows; works fully offline after installation."),
       h("p", { class: "meta" }, "Project page: ",
         h("a", { href: REPO_URL, target: "_blank", rel: "noopener noreferrer" }, REPO_URL)));
     // Install must be reachable on phones too, where the rail button is hidden.
@@ -959,8 +967,8 @@
     const catList = h("datalist", { id: "catList" }, Core.DEFAULT_CATEGORIES.map((c) => h("option", { value: c })));
     const target = h("input", { type: "number", min: "0.01", step: "any", value: String(draft.target), oninput: mark });
     const unit = h("input", { value: draft.unit, maxlength: "24", placeholder: "steps, pages, minutes…", oninput: mark });
-    const weekly = h("input", { type: "number", min: "1", max: "7", value: String(draft.weeklyTarget), oninput: mark });
-    const interval = h("input", { type: "number", min: "2", max: "30", value: String(draft.intervalDays), oninput: mark });
+    const weekly = h("input", { type: "number", inputmode: "numeric", min: "1", max: "7", value: String(draft.weeklyTarget), oninput: mark });
+    const interval = h("input", { type: "number", inputmode: "numeric", min: "2", max: "30", value: String(draft.intervalDays), oninput: mark });
     const grace = selectEl([["0", "0 — strict"], ["1", "1 grace day"], ["2", "2 grace days"], ["3", "3 grace days"]], String(draft.graceDays));
     const cue = h("input", { value: draft.cue, maxlength: "160", placeholder: "After lunch, after waking up…", oninput: mark });
     const reminder = h("input", { type: "time", value: draft.reminderTime, oninput: mark });
@@ -1039,7 +1047,7 @@
     const saveBtn = btn(isNew ? "Create habit" : "Save changes", "primary-btn", () => {
       const raw = {
         id: habit ? habit.id : Core.uid("h"), name: name.value, type: type.value, schedule: schedule.value,
-        weekdays: [...selectedDays], category: category.value, target: Number(target.value), unit: unit.value,
+        weekdays: [...selectedDays], category: category.value, target: Number(Core.normalizeDigits(target.value)), unit: unit.value,
         weeklyTarget: Number(weekly.value), intervalDays: Number(interval.value), graceDays: Number(grace.value),
         cue: cue.value, reminderTime: reminder.value, startDate: start.value,
         archived: habit ? habit.archived : false,
@@ -1082,7 +1090,7 @@
         if (!goal && state.goals.length >= Core.LIMITS.goals) { toast(`Goal limit reached (${Core.LIMITS.goals}). Delete a goal first.`); return; }
         const clean = {
           id: goal ? goal.id : Core.uid("g"), title: title.value.trim(), habitId: habitSel.value,
-          metric: metric.value, target: Math.max(1, Number(target.value) || 1),
+          metric: metric.value, target: Math.max(1, Number(Core.normalizeDigits(target.value)) || 1),
           deadline: Core.isDateKey(deadline.value) ? deadline.value : "",
           done: false, createdAt: goal ? goal.createdAt : Date.now()
         };
@@ -1243,7 +1251,7 @@
             if ((cur.snoozes || 0) >= 3) { toast("Snooze limit reached for today (3). Dismiss it or mark the habit done/rest."); return; }
             fired[habit.id] = { ...cur, date: Core.todayKey(), snoozes: (cur.snoozes || 0) + 1, until: Date.now() + 3600000 };
             persistFired(); render();
-            toast(`Snoozed until ${new Date(fired[habit.id].until).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}.`);
+            toast(`Snoozed until ${new Date(fired[habit.id].until).toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit" })}.`);
           }),
           btn("Dismiss today", "ghost-btn", () => {
             fired[habit.id] = { ...(f || {}), date: Core.todayKey(), dismissed: true };
@@ -1408,4 +1416,115 @@
   render();
   checkReminders();
   scheduleNativeReminders();
+
+/* ---- Back law (2026-12-17) by A.R.J ----
+   Internal Back is immediate unless unsaved data or a running operation
+   would be lost. Back on the root screen (Android) and closing the desktop
+   window ask Stay/Exit first. The Android shell calls __arjBack(); the
+   desktop shell calls __arjRequestExit() and closes only if it resolves
+   true. */
+(function () {
+  if (typeof window === "undefined" || typeof document === "undefined") return;
+  var NAME = "HabitForge", RED_DOMINANT = false;
+  var open = false, settle = null, backdropEl = null, lastFocus = null;
+
+  function warning() { try { return (modalStack.length && modalStack[modalStack.length - 1].isDirty() ? "This form has unsaved changes that will be lost if you exit." : null) || null; } catch (e) { return null; } }
+  function flush() { try {  } catch (e) { /* best effort before exit */ } }
+  function closeDialog(result) {
+    if (!open) return;
+    open = false;
+    if (backdropEl) { backdropEl.remove(); backdropEl = null; }
+    if (lastFocus && lastFocus.focus && document.contains(lastFocus)) lastFocus.focus({ preventScroll: true });
+    var s = settle; settle = null;
+    if (s) s(result);
+  }
+  function exitNow() {
+    flush();
+    closeDialog(true);
+    try {
+      if (window.ArjNative && window.ArjNative.exitApp) { window.ArjNative.exitApp(); return; }
+      var cap = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.App;
+      if (cap && cap.exitApp) { cap.exitApp(); return; }
+    } catch (e) { /* desktop shell closes via the resolved promise */ }
+  }
+  function showDialog(title, body, stayLabel, exitLabel, onExit) {
+    if (open) return Promise.resolve(false);
+    open = true;
+    lastFocus = document.activeElement;
+    return new Promise(function (resolve) {
+      settle = resolve;
+      var gold = "#f5c542", red = "#e8102e";
+      backdropEl = document.createElement("div");
+      backdropEl.setAttribute("role", "alertdialog");
+      backdropEl.setAttribute("aria-modal", "true");
+      backdropEl.setAttribute("aria-label", title);
+      backdropEl.style.cssText = "position:fixed;inset:0;z-index:2147483000;display:flex;" +
+        "align-items:center;justify-content:center;padding:20px;box-sizing:border-box;" +
+        "background:rgba(0,0,0,.66);backdrop-filter:blur(3px)";
+      var panel = document.createElement("div");
+      panel.style.cssText = "max-width:420px;width:100%;box-sizing:border-box;border-radius:18px;" +
+        "padding:24px;color:#fff;font:inherit;border:1px solid " + gold + ";" +
+        "box-shadow:0 24px 60px rgba(0,0,0,.65),inset 0 1px 0 rgba(255,255,255,.25);" +
+        "background:" + (RED_DOMINANT
+          ? "linear-gradient(150deg,#5c0a12 0%,#a30d20 34%,#160507 72%,#0b0b0f 100%)"
+          : "linear-gradient(150deg,#26262e 0%,#0b0b0f 55%,#1a0508 100%)");
+      var h = document.createElement("h2");
+      h.textContent = title;
+      h.style.cssText = "margin:0 0 10px;font-size:1.35rem;line-height:1.25;color:" + gold;
+      var p = document.createElement("p");
+      p.textContent = body;
+      p.style.cssText = "margin:0 0 20px;line-height:1.55;font-size:1rem";
+      var row = document.createElement("div");
+      row.style.cssText = "display:flex;gap:12px;flex-wrap:wrap;justify-content:flex-end";
+      function button(label, primary) {
+        var b = document.createElement("button");
+        b.type = "button"; b.textContent = label;
+        b.style.cssText = "min-height:48px;padding:12px 26px;border-radius:999px;cursor:pointer;" +
+          "font:inherit;font-weight:700;font-size:1rem;" +
+          (primary
+            ? "border:1px solid " + gold + ";color:#fff;background:linear-gradient(180deg,#ff3350," + red + " 55%,#8f0a1d);box-shadow:0 8px 22px rgba(232,16,46,.45),inset 0 1px 0 rgba(255,255,255,.5)"
+            : "border:1px solid " + gold + ";color:" + gold + ";background:linear-gradient(180deg,#2c2c34,#0b0b0f);box-shadow:inset 0 1px 0 rgba(255,255,255,.25)");
+        return b;
+      }
+      var stay = button(stayLabel, false), exit = button(exitLabel, true);
+      stay.addEventListener("click", function () { closeDialog(false); });
+      exit.addEventListener("click", function () { onExit(); });
+      backdropEl.addEventListener("mousedown", function (e) { if (e.target === backdropEl) closeDialog(false); });
+      backdropEl.addEventListener("keydown", function (e) {
+        if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); closeDialog(false); }
+        if (e.key === "Tab") {
+          e.preventDefault();
+          (document.activeElement === stay ? exit : stay).focus();
+        }
+      });
+      row.appendChild(stay); row.appendChild(exit);
+      panel.appendChild(h); panel.appendChild(p); panel.appendChild(row);
+      backdropEl.appendChild(panel);
+      document.body.appendChild(backdropEl);
+      stay.focus();
+    });
+  }
+  function showExit() {
+    var w = warning();
+    return showDialog("Exit " + NAME + "?",
+      w ? w + " Exit anyway, or stay?" : "You are on the main screen. Exit " + NAME + ", or stay?",
+      "Stay", "Exit", exitNow);
+  }
+  function showDiscard(onDiscard) {
+    return showDialog("Discard unsaved changes?",
+      "These settings have not been saved. Discard them, or keep editing?",
+      "Keep editing", "Discard changes", function () { closeDialog(true); onDiscard(); });
+  }
+  window.__arjRequestExit = function () { return showExit(); };
+  window.__arjBack = function () {
+    if (open) { closeDialog(false); return true; }
+    if (document.querySelector(".arj-guide-backdrop")) { try { history.back(); } catch (e) {} return true; }
+    if (modalStack.length) { closeModal(); return true; }
+    if (detailHabitId) { detailHabitId = null; render(); return true; }
+    if (view !== "today") { navigate("today"); return true; }
+    showExit();
+    return true;
+  };
+})();
+
 })();

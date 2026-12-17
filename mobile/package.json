@@ -1,6 +1,6 @@
 {
   "name": "habitforge-mobile",
-  "version": "1.0.0",
+  "version": "1.1.1",
   "description": "HabitForge for Android by A.R.J.",
   "author": "A.R.J",
   "homepage": "https://github.com/ARJ-CODEX/habitforge",
@@ -8,7 +8,7 @@
     "type": "git",
     "url": "https://github.com/ARJ-CODEX/habitforge.git"
   },
-  "license": "UNLICENSED",
+  "license": "SEE LICENSE IN ../LICENSE",
   "private": true,
   "scripts": {
     "stage": "node scripts/stage-web.mjs",

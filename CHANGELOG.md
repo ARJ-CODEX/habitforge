@@ -1,15 +1,22 @@
 # Changelog
 
-## Unreleased
+Official downloads: https://github.com/ARJ-CODEX/habitforge/releases
 
-- Added a prominent Download section near the top of the README and guide with the current development version, honest platform availability, official GitHub Releases link, install steps, checksum guidance, signing status, and changelog link.
+All notable changes to HabitForge are recorded here. Format follows Keep a Changelog; versions follow Semantic Versioning.
+
+## [1.1.1] - 2026-12-17
+
+- Back law: Back on the main screen and closing the desktop window now ask Stay or Exit first, with a clear warning when unsaved work or a running operation would be lost. Internal Back stays immediate unless a form has unsaved changes.
+
+## [Unreleased]
+
+## [1.1.0] - 2026-12-16
+
+- Added a prominent Download section near the top of the README and guide with the current version, honest platform availability, official GitHub Releases link, install steps, checksum guidance, signing status, and changelog link.
 
 - Added an opt-in contributor-credit policy for verified bug reporters, with consent, privacy, and anti-spam safeguards.
 
 
-All notable changes to HabitForge are recorded here. Format follows Keep a Changelog; versions follow Semantic Versioning.
-
-## [Unreleased]
 
 ### Fixed
 - Multi-tab edits are adopted/merged instead of being overwritten by a stale tab; reminder snooze/dismiss state syncs across tabs.

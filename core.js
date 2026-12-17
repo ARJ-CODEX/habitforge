@@ -194,8 +194,12 @@
     typeof v === "string"
       ? Array.from(v.replace(/[\u0000-\u001f\u007f]/g, " ").trim()).slice(0, max).join("") || fallback
       : fallback;
+  const normalizeDigits = (v) => String(v ?? "")
+    .replace(/[\u0660-\u0669]/g, (d) => String(d.charCodeAt(0) - 0x0660))
+    .replace(/[\u06f0-\u06f9]/g, (d) => String(d.charCodeAt(0) - 0x06f0))
+    .replace(/\u066b/g, ".").replace(/\u066c/g, "");
   const num = (v, min, max, fallback) => {
-    const n = typeof v === "number" ? v : Number(v);
+    const n = typeof v === "number" ? v : Number(normalizeDigits(v).trim());
     return Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : fallback;
   };
   const int = (v, min, max, fallback) => Math.round(num(v, min, max, fallback));
@@ -782,7 +786,7 @@
   return {
     VERSION, LIMITS, TYPES, SCHEDULES, STATUSES, MILESTONES, DEFAULT_CATEGORIES,
     isDateKey, todayKey, addDays, diffDays, weekday, weekStartKey, monthKeys, dateRange,
-    uid, normalizeHabit, normalizeState, defaultState,
+    uid, normalizeDigits, normalizeHabit, normalizeState, defaultState,
     isScheduled, isDone, progress, streakInfo, strength, stats, heatmap, weekProgress, TEMPLATES,
     goalProgress, dueToday, todaySummary, exportState, parseImport, exportCsv, remindersDue, importSummary, mergeStates, serializeState, deserializeState, compactCheckins,
     SUPPORT_CONFIG, FEATURES, freePro, normalizePro, validateLicenseKey, activateLicense,

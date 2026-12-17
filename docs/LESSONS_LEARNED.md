@@ -23,3 +23,33 @@
 - Never publish contributor credit without both verification and explicit consent; anonymous and pseudonymous reporting must remain available.
 - Keep private data, secrets, and sensitive security details out of public reports and contributor entries.
 - Credit is recognition only and does not change A.R.J ownership, copyright, licensing, payment, or decision authority.
+
+## Back law (2026-12-17)
+
+- Root-exit prompt was missing: Android Back / desktop close exited silently. The shipped Android shell is the manual WebView shell in `native-build/build-android-shells.py`, not Capacitor, so Capacitor `backButton` listeners never fire in the APK; the shell now delegates Back to `window.__arjBack()` and the web layer asks Stay/Exit at root, with stronger wording for unsaved data or running operations. Desktop close asks through `window.__arjRequestExit()`.
+- Lesson: verify which native shell actually ships before trusting framework back handlers; test root Back, dirty-form Back, and window close on a real device/desktop before release.
+
+## Permanent-test audit 2026-12-17 (group A, Android early)
+
+- Evidence grading is mandatory: mock/unit = E1, real Chromium/dex/APK
+  tools = E2, packaged artifact = E3, real phone/hardware = E4. This audit
+  reached E2 (real Chromium overflow/CSP/focus/Back checks, real
+  aapt2/dexdump on the staged APK); real-phone install/launch/Back/icon
+  framing is still E4-untested and must be stated upfront.
+- Added `tests/permanent-tests.test.mjs` (10 tests): strict CSP with no
+  `unsafe-inline`, no inline style attributes or injected `<style>`
+  (dynamic widths via CSSOM only — the GameBoostForge 100%-bar trap),
+  root Back Stay/Exit + Escape + single-dialog guard + focus restore,
+  maskable icon opaque full-bleed verified from real PNG pixels,
+  overflow guards, timer cleanup (no `unref`), service-worker precache
+  completeness, corrupt-data/busy guards, hostile core inputs.
+- Android shell: added adaptive-icon layers (foreground artwork fitted
+  inside the 66/108 safe circle), round icons for every density, and
+  `android:roundIcon`; removed the unused INTERNET permission (the app
+  makes no network requests; external links open in the browser).
+  Dex completeness re-verified: 7 classes including anonymous `$1`-`$4`
+  and `ArjBridge` (the HabitForge crash lesson).
+- Fixed: CSP had no `object-src`; added `object-src 'none'`. Note the any-purpose icon artwork fills ~97% of its frame, so launcher masks would crop it — the new adaptive foreground/round icons fit the artwork inside the safe circle instead. SW cache bumped.
+
+## Desktop overflow audit Group 7 (2026-12-17)
+- Electron/Xvfb at 800x600, 1024x768, 1280x800, default + 22px root font, all main views/modals: nav emoji (.8rem) exceeded the 24px .nav-dot circle at 22px root, and bottom-nav labels were 9.92px at <=820px. Fixed in style.css (glyph capped at 13px, nav labels 12px); SW cache habitforge-v7. Re-test 78/78 checks pass, suite 51/51. Real Windows desktop untested.
