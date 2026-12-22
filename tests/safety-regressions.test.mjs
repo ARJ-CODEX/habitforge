@@ -78,7 +78,7 @@ test("service worker install tolerates a missing binary icon", async () => {
 test("app guards: multi-tab sync, corrupt overwrite pause, import rollback", () => {
   const app = read("app.js");
   assert.match(app, /addEventListener\("storage"/, "multi-tab listener");
-  assert.match(app, /mergeStates\(external, state\)/, "pending local change merged, not overwritten");
+  assert.match(app, /mergeExternal\(JSON\.parse\(baseline\), state, external\)/, "pending local definitions/settings three-way merged, not overwritten");
   assert.match(app, /corruptPreserved/, "corrupt original cannot be overwritten silently");
   assert.match(app, /Download damaged original/);
   assert.match(app, /import was rolled back/, "quota failure rolls import back");
@@ -89,4 +89,25 @@ test("app guards: multi-tab sync, corrupt overwrite pause, import rollback", () 
   assert.match(css, /minmax\(min\(300px,100%\),1fr\)/, "grid cannot overflow narrow screens");
   assert.match(css, /\.card-head>div\{flex:1;min-width:0\}/, "long habit names wrap inside the card");
   assert.doesNotMatch(css, /left:-999px/, "skip link must not create horizontal overflow");
+});
+
+test("bfcache restore restarts timers; weekly native reminder skips met weeks", () => {
+  const app = read("app.js");
+  // pagehide cleanup clears both intervals; pageshow must restart them.
+  assert.match(app, /addEventListener\("pageshow"/, "pageshow handler present");
+  assert.match(app, /function startTimers\(\)/, "timers are restartable");
+  assert.match(app, /reminderTimer = null/, "cleanup marks reminder timer stopped");
+  assert.match(app, /midnightTimer = null/, "cleanup marks rollover timer stopped");
+  // Native scheduling must suppress every remaining day of a met week,
+  // matching in-app remindersDue, not only d === 0 (today).
+  assert.doesNotMatch(app, /d === 0 && habit\.schedule === "weekly"/);
+  assert.match(app, /weekProgress\(habit, state\.checkins\[habit\.id\] \|\| \{\}, key, state\.settings\.weekStartsOn\)\.met/);
+  const state = Core.normalizeState({
+    habits: [{ id: "w", name: "W", schedule: "weekly", weeklyTarget: 1, reminderTime: "07:00", startDate: "2026-01-05" }],
+    checkins: { w: { "2026-01-05": { status: "done", value: 1 } } }
+  });
+  assert.equal(Core.weekProgress(state.habits[0], state.checkins.w, "2026-01-06").met, true,
+    "Tuesday of a met week is met, so its native reminder is skipped");
+  assert.equal(Core.weekProgress(state.habits[0], state.checkins.w, "2026-01-12").met, false,
+    "next week is not met, so its reminder still schedules");
 });

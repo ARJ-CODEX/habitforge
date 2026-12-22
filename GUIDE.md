@@ -5,11 +5,11 @@ HabitForge is an installable Android and Windows app by A.R.J. It works offline,
 <!-- download-status:start -->
 ## Download
 
-**Current version:** 1.1.1 (2026-12-17)
+**Current version:** 1.1.2 (2026-12-22)
 
-**Official downloads:** [GitHub Releases](https://github.com/ARJ-CODEX/habitforge/releases) (tag `v1.1.1`)
+**Official downloads:** [GitHub Releases](https://github.com/ARJ-CODEX/habitforge/releases) (tag `v1.1.2`)
 
-Version 1.1.1 is a native Android release by A.R.J. Download `HabitForge-1.1.1-android.apk` from the official GitHub Releases page above; it is signed with the A.R.J Android release key. There is no Web/PWA release.
+Version 1.1.2 is a native Android release by A.R.J. Download `HabitForge-1.1.2-android.apk` from the official GitHub Releases page above; it is signed with the A.R.J Android release key. There is no Web/PWA release.
 
 ### Verify before installing
 
@@ -55,7 +55,7 @@ A day is your local calendar day (midnight to midnight where you are); history i
 
 ## 7. Reminders
 
-Enable notifications in **Settings** and set a reminder time per habit. HabitForge reminds once per due, unfinished habit per day, with an in-app banner offering **Done**, **Snooze 1 hour** (up to 3 per day), and **Dismiss today**; snooze/dismissal survive restarts. On Android reminders are scheduled with the system for the next 14 days and completing a habit cancels its pending reminder; Doze/battery policy can defer delivery and force-stopping cancels scheduling until reopened. On Windows reminders appear while HabitForge runs. A reminder in a daylight-saving gap fires after the gap; the repeated autumn hour does not remind twice.
+Enable notifications in **Settings** and set a reminder time per habit. HabitForge reminds once per due, unfinished habit per day, with an in-app banner offering **Done**, **Snooze 1 hour** (up to 3 per day), and **Dismiss today**; snooze/dismissal survive restarts. On Android reminders are scheduled with the system for the next 14 days (nearest 60 occurrences across all habits; HabitForge warns if later reminders exceed that cap, and reopening it schedules more) and completing a habit cancels its pending reminder; Doze/battery policy can defer delivery and force-stopping cancels scheduling until reopened. On Windows reminders appear while HabitForge runs. A reminder in a daylight-saving gap fires after the gap; the repeated autumn hour does not remind twice.
 
 ## 8. Categories and archiving
 
@@ -67,7 +67,7 @@ In **Settings**, export a JSON backup or CSV of all check-ins and daily notes. I
 
 ## 10. Data safety
 
-No account, no tracking, no network requirement. Data stays on the device; uninstalling deletes it, so keep backups. Damaged stored data is preserved on-device with a visible warning instead of being silently overwritten; if saving fails (storage full) a persistent warning stays until you export and free space. Deletions, delete-all, and imports can be undone from the message right after.
+No account, no tracking, no network requirement. Data stays on the device; uninstalling deletes it, so keep backups. Damaged stored data is preserved on-device with a visible warning instead of being silently overwritten. Data written by a newer HabitForge version is not treated as damaged: saving pauses so it is not overwritten, and the warning asks you to update HabitForge to open it (dismissing it asks for confirmation before deleting it). If saving fails (storage full) a persistent warning stays until you export and free space. Deletions, delete-all, and imports can be undone from the message right after.
 
 ## 11. Navigation and accessibility
 
@@ -90,7 +90,7 @@ If A.R.J has already issued you a license key (`HF-PRO-XXXX-XXXX-XXXX-XXXX`), ac
 
 ## 14. Platform notes
 
-Android release builds need the owner's signing key for store distribution; the provided APK is directly installable. Windows builds are unsigned unless a certificate is configured. See README for build commands.
+The official GitHub Release APK is signed with the A.R.J Android release key and directly installable; CI builds without signing secrets are unsigned. Store distribution needs a signed AAB with the owner's key. Windows builds are unsigned unless a certificate is configured. See README for build commands.
 
 ## Bug reports and contributor credit
 
@@ -102,4 +102,4 @@ Contributor credit is recognition only. It does not transfer ownership, copyrigh
 
 ## Back button and exiting
 
-Back inside the app returns to the previous screen or closes the open dialog immediately. If a form has unsaved changes, or an operation is running, Back first asks whether to discard or keep editing. On the main (root) screen, the Android Back button and closing the desktop window ask Stay or Exit before the app closes, with a clear warning when unsaved work or a running operation would be lost.
+Back inside the app returns to the previous screen or closes the open dialog immediately; if a form has unsaved changes, Back first asks whether to discard or keep editing. On the main (root) screen, the Android Back button and closing the desktop window ask Stay or Exit before the app closes, with a clear warning when unsaved work would be lost or an export/import operation is still running.

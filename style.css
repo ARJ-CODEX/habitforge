@@ -155,7 +155,7 @@ th{color:var(--gold);font-size:.85rem}
 .modal-foot{display:flex;gap:10px;justify-content:flex-end;margin-top:20px;flex-wrap:wrap}
 #toast{position:fixed;left:50%;bottom:96px;transform:translate(-50%,20px);background:#1d1d2a;color:var(--text);
   border:1px solid var(--gold);padding:12px 20px;border-radius:999px;opacity:0;pointer-events:none;transition:.3s;z-index:80;max-width:92vw;text-align:center}
-#toast.show{opacity:1;transform:translate(-50%,0)}
+#toast.show{opacity:1;transform:translate(-50%,0);pointer-events:auto}
 .guide h2{color:var(--gold-l);margin-top:28px}
 .guide p,.guide li{color:#ddd3ba;max-width:75ch}
 .guide code{background:#1d1d2a;padding:2px 7px;border-radius:6px;color:var(--gold-l)}
@@ -216,8 +216,8 @@ a{color:var(--gold-l)}
 .more-options{border:1px solid var(--line);border-radius:12px;padding:12px 14px;background:rgba(0,0,0,.25)}
 .more-options summary{cursor:pointer;font-weight:700;color:var(--gold-l);min-height:32px;display:flex;align-items:center}
 .guide-contents{display:flex;flex-wrap:wrap;gap:8px;margin:18px 0 4px}
-.guide-contents a{border:1px solid var(--line);border-radius:999px;padding:8px 13px;text-decoration:none;font-size:.86rem;min-height:40px;display:inline-flex;align-items:center}
-.guide-contents a:hover{border-color:var(--gold)}
+.guide-contents a,.guide-contents button{border:1px solid var(--line);border-radius:999px;padding:8px 13px;text-decoration:none;font-size:.86rem;min-height:40px;display:inline-flex;align-items:center;background:none;color:inherit;font-family:inherit;cursor:pointer}
+.guide-contents a:hover,.guide-contents button:hover{border-color:var(--gold)}
 .guide h2{scroll-margin-top:16px}
 .danger-head{color:var(--red-l);margin:22px 0 4px}
 @media(max-width:820px){

@@ -160,7 +160,7 @@
     return [m <= 2 ? y + 1 : y, m, d];
   }
   const keyToDays = (key) => daysFromCivil(+key.slice(0, 4), +key.slice(5, 7), +key.slice(8, 10));
-  const daysToKey = (z) => { const [y, m, d] = civilFromDays(z); return `${y}-${pad(m)}-${pad(d)}`; };
+  const daysToKey = (z) => { const [y, m, d] = civilFromDays(z); return `${String(y).padStart(4, "0")}-${pad(m)}-${pad(d)}`; };
   function isDateKey(s) {
     if (typeof s !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(s)) return false;
     const y = +s.slice(0, 4), m = +s.slice(5, 7), d = +s.slice(8, 10);
@@ -169,7 +169,7 @@
     return yy === y && mm === m && dd === d;
   }
   function todayKey(now = new Date()) {
-    return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+    return `${String(now.getFullYear()).padStart(4, "0")}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
   }
   function addDays(key, n) { return daysToKey(keyToDays(key) + n); }
   function diffDays(a, b) { return keyToDays(a) - keyToDays(b); }
@@ -179,8 +179,8 @@
     return addDays(key, -delta);
   }
   function monthKeys(year, month) { // month 1-12
-    const first = `${year}-${pad(month)}-01`;
-    const next = month === 12 ? `${year + 1}-01-01` : `${year}-${pad(month + 1)}-01`;
+    const first = `${String(year).padStart(4, "0")}-${pad(month)}-01`;
+    const next = month === 12 ? `${String(year + 1).padStart(4, "0")}-01-01` : `${String(year).padStart(4, "0")}-${pad(month + 1)}-01`;
     const out = []; for (let k = first; k < next; k = addDays(k, 1)) out.push(k);
     return out;
   }
@@ -212,6 +212,11 @@
       : Math.random().toString(36).slice(2, 12);
     return `${prefix}_${Date.now().toString(36)}${counter.toString(36)}${rand}`.slice(0, 40);
   }
+  /* Other Object.prototype names (toString, valueOf, hasOwnProperty, ...)
+     stay valid ids so imported habits keep their check-ins; every
+     check-in container below is therefore null-prototype (and app.js
+     guards with hasOwnProperty), so those ids can never resolve to an
+     inherited function and swallow a check-in. */
   const cleanId = (v, prefix) =>
     typeof v === "string" && /^[A-Za-z0-9_-]{1,40}$/.test(v) &&
     !["__proto__", "constructor", "prototype"].includes(v) ? v : uid(prefix);
@@ -250,35 +255,48 @@
   }
 
   function normalizeCheckins(raw, habitIds) {
-    const out = {};
+    const out = Object.create(null); // habit ids may shadow Object.prototype names
     if (!raw || typeof raw !== "object" || Array.isArray(raw)) return out;
     for (const [habitId, days] of Object.entries(raw)) {
       if (!habitIds.has(habitId) || !days || typeof days !== "object") continue;
       const clean = {};
       // Compact rows [date, statusCode, value?, note?, updatedAt?] from
       // serializeState/exportState, or the legacy {date: entry} object.
+      // An empty note is omitted entirely, so a numeric fourth field is
+      // updatedAt; older rows carry "" there and updatedAt fifth.
       const entries = Array.isArray(days)
         ? days.filter((r) => Array.isArray(r) &&
               (isDateKey(r[0]) || (Number.isInteger(r[0]) && r[0] > -100000 && r[0] < 200000)))
             .map((r) => [typeof r[0] === "number" ? daysToKey(r[0]) : r[0], {
               status: { d: "done", p: "partial", r: "rest", s: "skip" }[r[1]] || r[1],
-              value: r[2], note: r[3],
-              // compact rows store updatedAt as a day number (merge ordering
-              // only needs day precision); legacy rows may carry epoch ms
-              updatedAt: typeof r[4] === "number" && r[4] < 100000 ? r[4] * 86400000 : r[4]
+              value: r[2], note: typeof r[3] === "string" ? r[3] : undefined,
+              // Compact rows store updatedAt as epoch seconds so a newer
+              // same-day edit still wins a merge; legacy rows stored a day
+              // number (<100000) and object rows may carry epoch ms.
+              updatedAt: (() => { const u = typeof r[3] === "number" ? r[3] : r[4];
+                return typeof u === "number" && u < 100000 ? u * 86400000
+                  : typeof u === "number" && u < 10000000000 ? u * 1000 : u; })()
             }])
         : Object.keys(days).filter(isDateKey).map((k) => [k, days[k]]);
       let sorted = true;
       for (let i = 1; i < entries.length; i++) if (entries[i][0] < entries[i - 1][0]) { sorted = false; break; }
       if (!sorted) entries.sort((a, b) => (a[0] < b[0] ? -1 : 1));
-      const validEntries = entries.filter(([, c]) => c && typeof c === "object" && !Array.isArray(c));
+      // An unknown/missing status is invalid data, not a completed day:
+      // drop the entry (import preview counts it as skipped) instead of
+      // fabricating a "done" check-in that inflates streaks and rates.
+      const validEntries = entries.filter(([, c]) => c && typeof c === "object" && !Array.isArray(c) &&
+        STATUSES.includes(c.status));
       for (const [key, c] of validEntries.slice(-LIMITS.checkinsPerHabit)) {
-        const status = STATUSES.includes(c.status) ? c.status : "done";
+        const status = c.status;
         clean[key] = {
           status,
+          // Compact rows omit the default value (1 for done, 0 otherwise);
+          // a missing value must restore that default, not Number("") === 0.
           value: typeof c.value === "number" && Number.isFinite(c.value)
             ? Math.min(LIMITS.targetMax, Math.max(0, c.value))
-            : num(c.value, 0, LIMITS.targetMax, status === "done" ? 1 : 0),
+            : c.value === undefined || c.value === null || c.value === ""
+              ? (status === "done" ? 1 : 0)
+              : num(c.value, 0, LIMITS.targetMax, status === "done" ? 1 : 0),
           note: typeof c.note === "string" && c.note.length <= LIMITS.note && !/[\u0000-\u001f\u007f]/.test(c.note)
             ? c.note.trim() : str(c.note, LIMITS.note),
           updatedAt: typeof c.updatedAt === "number" && Number.isFinite(c.updatedAt)
@@ -290,10 +308,16 @@
     return out;
   }
 
-  function normalizeGoal(raw, seen, habitIds) {
+  function normalizeGoal(raw, seen, habitIds, dropDangling = false) {
     if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
     const title = str(raw.title, LIMITS.name);
     if (!title) return null;
+    // On import, a goal linked to a habit that is not in the backup
+    // (dropped by the habit cap or dangling) is dropped and counted in
+    // the preview, never silently retargeted to "All habits" -- the
+    // same rule as deleting a habit in the app. Live-store loads keep
+    // the legacy retarget so existing data is never lost on upgrade.
+    if (dropDangling && raw.habitId && !habitIds.has(raw.habitId)) return null;
     let id = cleanId(raw.id, "g");
     while (seen.has(id)) id = uid("g");
     seen.add(id);
@@ -332,7 +356,13 @@
     });
   }
 
-  function normalizeState(raw) {
+  function normalizeState(raw, options = {}) {
+    // keepFutureDailyNotes: the live store (load/save/merge/undo/export)
+    // must never re-apply the future cutoff to notes already stored: a
+    // note written today east of the date line is "future" after flying
+    // west or a clock rollback, and re-normalizing deleted it. The
+    // cutoff applies at creation (editor refuses future days) and at
+    // import (parseImport uses the default), like check-ins survive.
     const src = raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {};
     const seen = new Set();
     /* Filter-then-cap: invalid rows must not consume the habit/goal budget
@@ -349,18 +379,27 @@
     const goals = [];
     for (const rawGoal of Array.isArray(src.goals) ? src.goals : []) {
       if (goals.length >= LIMITS.goals) break;
-      const cleanGoal = normalizeGoal(rawGoal, goalSeen, habitIds);
+      const cleanGoal = normalizeGoal(rawGoal, goalSeen, habitIds, options.dropDanglingGoals);
       if (cleanGoal) goals.push(cleanGoal);
     }
     const s = src.settings && typeof src.settings === "object" ? src.settings : {};
     const dailyNotes = {};
+    const dailyNoteUpdatedAt = {};
     if (src.dailyNotes && typeof src.dailyNotes === "object" && !Array.isArray(src.dailyNotes)) {
-      const noteEntries = Object.keys(src.dailyNotes).filter(isDateKey).sort()
+      const today = todayKey();
+      const noteEntries = Object.keys(src.dailyNotes)
+        .filter((k) => isDateKey(k) && (options.keepFutureDailyNotes || k <= today)).sort()
         .map((k) => [k, str(src.dailyNotes[k], LIMITS.dailyNote)]).filter(([, text]) => text);
-      for (const [k, text] of noteEntries.slice(-LIMITS.dailyNotes)) dailyNotes[k] = text;
+      const rawTs = src.dailyNoteUpdatedAt && typeof src.dailyNoteUpdatedAt === "object" &&
+        !Array.isArray(src.dailyNoteUpdatedAt) ? src.dailyNoteUpdatedAt : {};
+      for (const [k, text] of noteEntries.slice(-LIMITS.dailyNotes)) {
+        dailyNotes[k] = text;
+        const ts = Number(rawTs[k]);
+        if (Number.isFinite(ts) && ts > 0) dailyNoteUpdatedAt[k] = ts;
+      }
     }
     return {
-      version: VERSION, habits, goals, dailyNotes,
+      version: VERSION, habits, goals, dailyNotes, dailyNoteUpdatedAt,
       pro: normalizePro(src.pro),
       checkins: normalizeCheckins(src.checkins, habitIds),
       settings: {
@@ -401,24 +440,33 @@
      graceDays consecutive missed scheduled days do not break the chain;
      grace days themselves do not add to the count. Today, if not yet
      done, never breaks a streak. Weekly habits count completed weeks. */
-  function streakInfo(habit, days, today = todayKey()) {
+  function streakInfo(habit, days, today = todayKey(), weekStartsOn = 1) {
     days = days || {};
-    if (habit.schedule === "weekly") return weeklyStreak(habit, days, today);
-    let current = 0, graceLeft = habit.graceDays, graceUsed = 0, broken = false;
+    if (habit.schedule === "weekly") return weeklyStreak(habit, days, today, weekStartsOn);
+    let current = 0, graceLeft = habit.graceDays, graceUsed = 0, pendingGrace = 0;
     for (let k = today; k >= habit.startDate && diffDays(today, k) <= 3650; k = addDays(k, -1)) {
       if (!isScheduled(habit, k)) continue;
       const entry = days[k];
       if (entry && (entry.status === "rest" || entry.status === "skip")) continue;
-      if (isDone(habit, entry)) { current++; graceLeft = habit.graceDays; continue; } // grace covers consecutive misses; a completion replenishes it
+      if (isDone(habit, entry)) {
+        current++; graceLeft = habit.graceDays;
+        graceUsed += pendingGrace; pendingGrace = 0;
+        continue;
+      } // grace covers consecutive misses; a completion replenishes it
       if (k === today) continue; // day not over yet
-      if (graceLeft > 0 && current > 0) { graceLeft--; graceUsed++; continue; }
-      broken = current > 0 || k !== today;
+      // Today may still be pending, so grace can bridge yesterday's miss
+      // to an older completion even before current becomes non-zero. It
+      // only counts as used once that older completion is actually found.
+      if (graceLeft > 0) { graceLeft--; pendingGrace++; continue; }
       break;
     }
     // Best streak over full history (grace applies the same way).
     let best = 0, run = 0, grace = habit.graceDays;
     const end = today;
-    for (let k = habit.startDate; k <= end; k = addDays(k, 1)) {
+    // Bound the scan like the current-streak walk: check-ins are capped at
+    // 3650 per habit, so an ancient startDate must not freeze rendering.
+    const bestFrom = diffDays(today, habit.startDate) > 3650 ? addDays(today, -3650) : habit.startDate;
+    for (let k = bestFrom; k <= end; k = addDays(k, 1)) {
       if (!isScheduled(habit, k)) continue;
       const entry = days[k];
       if (entry && (entry.status === "rest" || entry.status === "skip")) continue;
@@ -429,29 +477,44 @@
     }
     return { current, best: Math.max(best, current), graceUsed, atRisk: current > 0 && !isDone(habit, days[today]) && isScheduled(habit, today) };
   }
-  function weeklyStreak(habit, days, today) {
+  function weeklyStreak(habit, days, today, weekStartsOn = 1) {
     const weekDone = (start) => {
       let n = 0;
-      for (let i = 0; i < 7; i++) if (isDone(habit, days[addDays(start, i)])) n++;
+      for (let i = 0; i < 7; i++) {
+        const k = addDays(start, i);
+        // Imported future / pre-start entries never count (stats already
+        // guards them; weekly paths must agree or targets look met early).
+        if (k > today || k < habit.startDate) continue;
+        if (isDone(habit, days[k])) n++;
+      }
       return n;
     };
     let current = 0;
-    let cursor = weekStartKey(today, 1);
+    let cursor = weekStartKey(today, weekStartsOn);
     if (weekDone(cursor) >= habit.weeklyTarget) current++;
     cursor = addDays(cursor, -7);
-    let graceLeft = habit.graceDays > 0 ? 1 : 0, graceUsed = 0;
-    while (cursor >= addDays(habit.startDate, -7) && diffDays(today, cursor) <= 3650) {
-      if (weekDone(cursor) >= habit.weeklyTarget) { current++; graceLeft = habit.graceDays > 0 ? 1 : 0; }
-      else if (graceLeft > 0 && current > 0) { graceLeft--; graceUsed++; }
+    // Weekly habits are judged by the week, so grace forgives that many
+    // consecutive missed weeks (not a flat cap of one), replenished by a
+    // completed week — the same rule daily habits apply per scheduled day.
+    let graceLeft = habit.graceDays, graceUsed = 0, pendingGrace = 0;
+    while (cursor >= weekStartKey(habit.startDate, weekStartsOn) && diffDays(today, cursor) <= 3650) {
+      if (weekDone(cursor) >= habit.weeklyTarget) {
+        current++; graceLeft = habit.graceDays;
+        graceUsed += pendingGrace; pendingGrace = 0;
+      }
+      else if (graceLeft > 0) { graceLeft--; pendingGrace++; }
       else break;
       cursor = addDays(cursor, -7);
     }
-    let best = current, run = 0;
-    for (let w = weekStartKey(habit.startDate, 1); w <= weekStartKey(today, 1); w = addDays(w, 7)) {
-      if (weekDone(w) >= habit.weeklyTarget) { run++; best = Math.max(best, run); }
-      else if (w !== weekStartKey(today, 1)) run = 0;
+    let best = current, run = 0, bestGrace = habit.graceDays;
+    const bestFromW = diffDays(today, habit.startDate) > 3650 ? addDays(today, -3650) : habit.startDate;
+    for (let w = weekStartKey(bestFromW, weekStartsOn); w <= weekStartKey(today, weekStartsOn); w = addDays(w, 7)) {
+      if (weekDone(w) >= habit.weeklyTarget) { run++; bestGrace = habit.graceDays; best = Math.max(best, run); }
+      else if (w === weekStartKey(today, weekStartsOn)) { /* current week pending */ }
+      else if (bestGrace > 0 && run > 0) bestGrace--;
+      else { run = 0; bestGrace = habit.graceDays; }
     }
-    const thisWeek = weekDone(weekStartKey(today, 1));
+    const thisWeek = weekDone(weekStartKey(today, weekStartsOn));
     return { current, best, graceUsed, atRisk: thisWeek < habit.weeklyTarget, weekProgress: thisWeek, weekTarget: habit.weeklyTarget, unit: "weeks" };
   }
 
@@ -459,23 +522,31 @@
     days = days || {};
     const start = weekStartKey(today, weekStartsOn);
     let done = 0;
-    for (let i = 0; i < 7; i++) if (isDone(habit, days[addDays(start, i)])) done++;
+    for (let i = 0; i < 7; i++) {
+      const k = addDays(start, i);
+      if (k > today || k < habit.startDate) continue;
+      if (isDone(habit, days[k])) done++;
+    }
     return { done, target: habit.weeklyTarget, met: done >= habit.weeklyTarget, weekStart: start };
   }
 
   /* Habit strength 0-100: exponential approach on done days, gentle decay
      on missed scheduled days (a single miss never zeroes progress). */
-  function strength(habit, days, today = todayKey()) {
+  function strength(habit, days, today = todayKey(), weekStartsOn = 1) {
     days = days || {};
     if (habit.schedule === "weekly") {
       // Judge whole weeks, not individual days: days off inside a week are
       // part of the plan, not misses.
       let score = 0;
-      const thisWeek = weekStartKey(today, 1);
-      const from = diffDays(today, habit.startDate) > 364 ? weekStartKey(addDays(today, -364), 1) : weekStartKey(habit.startDate, 1);
+      const thisWeek = weekStartKey(today, weekStartsOn);
+      const from = diffDays(today, habit.startDate) > 364 ? weekStartKey(addDays(today, -364), weekStartsOn) : weekStartKey(habit.startDate, weekStartsOn);
       for (let w = from; w <= thisWeek; w = addDays(w, 7)) {
         let done = 0;
-        for (let i = 0; i < 7; i++) if (isDone(habit, days[addDays(w, i)])) done++;
+        for (let i = 0; i < 7; i++) {
+          const k = addDays(w, i);
+          if (k > today || k < habit.startDate) continue;
+          if (isDone(habit, days[k])) done++;
+        }
         const ratio = Math.min(1, done / habit.weeklyTarget);
         if (ratio > 0) score += (100 - score) * 0.18 * ratio;
         else if (w !== thisWeek) score *= 0.9;
@@ -494,7 +565,7 @@
     return Math.round(Math.min(100, score));
   }
 
-  function stats(habit, days, today = todayKey()) {
+  function stats(habit, days, today = todayKey(), weekStartsOn = 1) {
     days = days || {};
     const pct = (done, due) => !due ? 0 : done >= due ? 100 : Math.min(99, Math.round((done / due) * 100));
     const windowRate = (n) => {
@@ -504,7 +575,11 @@
         let eligible = 0, done = 0;
         for (const k of dateRange(today, n)) {
           if (k < habit.startDate) continue;
-          eligible++; if (isDone(habit, days[k])) done++;
+          // Rest/skip days are excluded from rates (guide), so they do
+          // not raise the expected completions for weekly habits either.
+          const e = days[k];
+          if (e && (e.status === "rest" || e.status === "skip")) continue;
+          eligible++; if (isDone(habit, e)) done++;
         }
         return pct(done, habit.weeklyTarget * eligible / 7);
       }
@@ -533,10 +608,10 @@
       if (k === today && !isDone(habit, e)) continue;
       const w = byWeekday[weekday(k)]; w.due++; if (isDone(habit, e)) w.done++;
     }
-    const streak = streakInfo(habit, days, today);
+    const streak = streakInfo(habit, days, today, weekStartsOn);
     const nextMilestone = MILESTONES.find((m) => m > streak.current) || null;
     return {
-      streak, strength: strength(habit, days, today),
+      streak, strength: strength(habit, days, today, weekStartsOn),
       rate7: windowRate(7), rate30: windowRate(30), rate90: windowRate(90),
       totalDone, totalValue, restDays, byWeekday,
       nextMilestone,
@@ -570,14 +645,14 @@
     const habit = state.habits.find((h) => h.id === goal.habitId);
     let value = 0;
     if (habit) {
-      const st = stats(habit, state.checkins[habit.id] || {}, today);
+      const st = stats(habit, state.checkins[habit.id] || {}, today, state.settings && state.settings.weekStartsOn);
       value = goal.metric === "streak" ? st.streak.current
         : goal.metric === "total" ? st.totalDone : st.rate30;
     } else {
       // "All habits" goals: best current streak, every completion, or the
       // average 30-day rate across active habits.
       const active = state.habits.filter((h) => !h.archived);
-      const all = active.map((h) => stats(h, state.checkins[h.id] || {}, today));
+      const all = active.map((h) => stats(h, state.checkins[h.id] || {}, today, state.settings && state.settings.weekStartsOn));
       if (goal.metric === "total") value = all.reduce((sum, st) => sum + st.totalDone, 0);
       else if (goal.metric === "rate30") value = all.length ? Math.round(all.reduce((sum, st) => sum + st.rate30, 0) / all.length) : 0;
       else value = all.reduce((m, st) => Math.max(m, st.streak.current), 0);
@@ -595,7 +670,7 @@
       const e = (state.checkins[h.id] || {})[today];
       if (isDone(h, e)) done++;
       else if (e && (e.status === "rest" || e.status === "skip")) rest++;
-      else if (h.schedule === "weekly" && weekProgress(h, state.checkins[h.id] || {}, today).met) satisfied++;
+      else if (h.schedule === "weekly" && weekProgress(h, state.checkins[h.id] || {}, today, state.settings && state.settings.weekStartsOn).met) satisfied++;
     }
     const counted = due.length - rest - satisfied;
     return { due: due.length, done, rest, satisfied, counted, ratio: counted ? done / counted : 1 };
@@ -606,7 +681,7 @@
   function advancedInsights(state, today = todayKey()) {
     const active = (state.habits || []).filter((h) => !h.archived);
     if (!active.length) return null;
-    const perHabit = active.map((h) => ({ habit: h, st: stats(h, state.checkins[h.id] || {}, today) }));
+    const perHabit = active.map((h) => ({ habit: h, st: stats(h, state.checkins[h.id] || {}, today, state.settings && state.settings.weekStartsOn) }));
     const weekdayTotals = Array.from({ length: 7 }, () => ({ due: 0, done: 0 }));
     for (const { habit, st } of perHabit) {
       if (habit.schedule === "weekly") continue; // no fixed due weekdays
@@ -620,10 +695,15 @@
     });
     const mostConsistent = perHabit.reduce((best, cur) =>
       !best || cur.st.rate90 > best.st.rate90 ? cur : best, null);
+    // Weekly streaks count weeks, not days: report the unit of the
+    // habit holding the longest streak so labels never mix them.
+    const longest = perHabit.reduce((best, cur) =>
+      !best || cur.st.streak.current > best.st.streak.current ? cur : best, null);
     return {
       habitCount: active.length,
       totalCompletions: perHabit.reduce((sum, x) => sum + x.st.totalDone, 0),
-      longestCurrentStreak: perHabit.reduce((m, x) => Math.max(m, x.st.streak.current), 0),
+      longestCurrentStreak: longest ? longest.st.streak.current : 0,
+      longestCurrentStreakUnit: longest && longest.habit.schedule === "weekly" ? "weeks" : "days",
       averageStrength: Math.round(perHabit.reduce((sum, x) => sum + x.st.strength, 0) / perHabit.length),
       averageRate30: Math.round(perHabit.reduce((sum, x) => sum + x.st.rate30, 0) / perHabit.length),
       bestWeekday, bestWeekdayRate: Math.max(0, bestWeekdayRate),
@@ -635,10 +715,11 @@
   /* ---------- Import / export ---------- */
   /* Compact check-in rows keep years of history inside local-storage quota
      and make every export re-importable: [dayNumber, code, value?, note?,
-     updatedDay?] with trailing defaults omitted. Legacy object-form
+     updatedAt?] with trailing defaults and empty notes omitted (a numeric
+     fourth field is updatedAt). Legacy object-form
      check-ins still import. */
   function compactCheckins(checkins) {
-    const out = {};
+    const out = Object.create(null);
     const code = { done: "d", partial: "p", rest: "r", skip: "s" };
     for (const [id, days] of Object.entries(checkins)) {
       out[id] = Object.keys(days).sort().map((k) => {
@@ -646,8 +727,11 @@
         const row = [keyToDays(k), code[e.status] || "d"];
         const defaultValue = e.status === "done" ? 1 : 0;
         if (e.value !== defaultValue || e.note || e.updatedAt) row.push(e.value);
-        if (e.note || e.updatedAt) row.push(e.note || "");
-        if (e.updatedAt) row.push(Math.floor(e.updatedAt / 86400000));
+        // Omit the empty-note placeholder: at the 200 x 3650 cap it cost
+        // ~2 MB and pushed HabitForge's own backup past the 20 MB import
+        // limit. The parser tells note (string) from updatedAt (number).
+        if (e.note) row.push(e.note);
+        if (e.updatedAt) row.push(Math.floor(e.updatedAt / 1000)); // epoch seconds
         return row;
       });
     }
@@ -661,34 +745,57 @@
     return JSON.stringify({ ...clean, checkins: compactCheckins(clean.checkins) });
   }
   function deserializeState(text) {
-    return normalizeState(JSON.parse(text));
+    const parsed = JSON.parse(text);
+    // Valid JSON with the wrong shape is still damaged data: throw so the
+    // caller quarantines the original instead of normalizing it to an
+    // empty state and overwriting the only copy on the next save.
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed) ||
+        !Array.isArray(parsed.habits))
+      throw new Error("Stored data has an unrecognized shape.");
+    // Downgrade guard: data written by a newer HabitForge must not be
+    // normalized by this older build (unknown fields would be stripped
+    // and the next save would overwrite the only copy). Throwing routes
+    // it to the caller's quarantine/download path instead.
+    if (Number(parsed.version) > VERSION)
+      throw new Error("Stored data was written by a newer HabitForge version. Update HabitForge to open it.");
+    return normalizeState(parsed, { keepFutureDailyNotes: true });
   }
   function exportState(state) {
-    const clean = normalizeState(state);
+    const clean = normalizeState(state, { keepFutureDailyNotes: true });
     // Backups never carry the Pro license, so a shared backup cannot
     // transfer it. Re-enter the key after restoring on a new device.
     clean.pro = freePro();
     clean.checkins = compactCheckins(clean.checkins);
     return { app: "HabitForge", kind: "habitforge-backup", version: VERSION, exportedAt: new Date().toISOString(), data: clean };
   }
-  function parseImport(text) {
+  function parseImport(text, options = {}) {
     if (typeof text !== "string" || !text.trim()) throw new Error("The selected file is empty.");
     if (new TextEncoder().encode(text).length > LIMITS.importBytes) throw new Error("The backup file is too large (20 MB limit).");
     let parsed;
     try { parsed = JSON.parse(text); } catch { throw new Error("The selected file is not valid JSON."); }
     if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) throw new Error("The backup format is not recognized.");
     const data = parsed.data && typeof parsed.data === "object" ? parsed.data : parsed;
-    if ((typeof parsed.version === "number" && parsed.version > VERSION) ||
-        (typeof data.version === "number" && data.version > VERSION))
+    if (Number(parsed.version) > VERSION || Number(data.version) > VERSION)
       throw new Error("This backup was made by a newer HabitForge version. Update HabitForge, then import again.");
     if (!Array.isArray(data.habits)) throw new Error("The backup does not contain habits.");
-    const state = normalizeState(data);
-    if (!state.habits.length) throw new Error("No valid habits were found in the backup.");
+    // keepFutureDailyNotes is only for restoring this device's own
+    // pre-import snapshot (undoLastImport): those notes were already
+    // stored here, so the import future cutoff must not delete them.
+    // A foreign backup file never sets it and still drops future notes.
+    const state = normalizeState(data, { dropDanglingGoals: true,
+      keepFutureDailyNotes: !!options.keepFutureDailyNotes });
+    if (!state.habits.length && !options.allowEmpty) throw new Error("No valid habits were found in the backup.");
     state.pro = freePro(); // a backup can never import someone else's license
     /* Informational only (non-enumerable, never serialized): records that
        were invalid or over a limit, so the preview can warn instead of
        truncating a restore silently. */
+    const rawCheckins = data.checkins && typeof data.checkins === "object"
+      ? Object.values(data.checkins).reduce((n, d) => n + (Array.isArray(d) ? d.length
+          : d && typeof d === "object" ? Object.keys(d).length : 0), 0) : 0;
+    const keptCheckins = Object.values(state.checkins)
+      .reduce((n, d) => n + Object.keys(d).length, 0);
     Object.defineProperty(state, "importMeta", { value: {
+      droppedCheckins: Math.max(0, rawCheckins - keptCheckins),
       rawHabits: data.habits.length,
       droppedHabits: Math.max(0, data.habits.length - state.habits.length),
       rawGoals: Array.isArray(data.goals) ? data.goals.length : 0,
@@ -697,7 +804,9 @@
     return state;
   }
   function importSummary(state) {
-    const clean = normalizeState(state);
+    // Already-parsed imports had future notes dropped in parseImport;
+    // keeping here only protects the current device's stored notes.
+    const clean = normalizeState(state, { keepFutureDailyNotes: true });
     let checkins = 0, earliest = "", latest = "";
     for (const days of Object.values(clean.checkins))
       for (const k of Object.keys(days)) {
@@ -713,10 +822,10 @@
      same habit+day the entry with the newer updatedAt wins. Settings and
      the Pro license always stay with the current device. */
   function mergeStates(current, imported) {
-    const cur = normalizeState(current), imp = normalizeState(imported);
+    const cur = normalizeState(current, { keepFutureDailyNotes: true }), imp = normalizeState(imported);
     const habitIds = new Set(cur.habits.map((h) => h.id));
     const habits = [...cur.habits, ...imp.habits.filter((h) => !habitIds.has(h.id))];
-    const checkins = {};
+    const checkins = Object.create(null);
     for (const src of [imp.checkins, cur.checkins])
       for (const [id, days] of Object.entries(src)) {
         checkins[id] = checkins[id] || {};
@@ -726,27 +835,182 @@
         }
       }
     const goalIds = new Set(cur.goals.map((g) => g.id));
-    const dailyNotes = { ...imp.dailyNotes, ...cur.dailyNotes };
+    // Daily notes: the newer edit wins (dailyNoteUpdatedAt), like
+    // check-ins; ties and legacy notes without a timestamp keep current.
+    const dailyNotes = {}, dailyNoteUpdatedAt = {};
+    for (const k of new Set([...Object.keys(imp.dailyNotes), ...Object.keys(cur.dailyNotes)])) {
+      const impTs = imp.dailyNoteUpdatedAt[k] || 0, curTs = cur.dailyNoteUpdatedAt[k] || 0;
+      const fromImp = imp.dailyNotes[k] !== undefined &&
+        (cur.dailyNotes[k] === undefined || impTs > curTs);
+      dailyNotes[k] = fromImp ? imp.dailyNotes[k] : cur.dailyNotes[k];
+      const ts = fromImp ? impTs : curTs;
+      if (ts) dailyNoteUpdatedAt[k] = ts;
+    }
+    // Goals linked to a habit the cap drops are dropped too (counted in
+    // mergeMeta.droppedGoals), never silently retargeted to "All habits"
+    // -- the same rule as deleting a habit. Kept habits are the first
+    // LIMITS.habits in merge order, exactly what normalizeState keeps.
+    const keptHabitIds = new Set(habits.slice(0, LIMITS.habits).map((h) => h.id));
+    const mergedGoals = [...cur.goals, ...imp.goals.filter((g) => !goalIds.has(g.id))]
+      .filter((g) => !g.habitId || keptHabitIds.has(g.habitId));
     const merged = normalizeState({
-      habits, checkins, dailyNotes,
-      goals: [...cur.goals, ...imp.goals.filter((g) => !goalIds.has(g.id))],
+      habits, checkins, dailyNotes, dailyNoteUpdatedAt,
+      goals: mergedGoals,
       settings: cur.settings, pro: cur.pro
-    });
+    }, { keepFutureDailyNotes: true });
     const mergedIds = new Set(merged.habits.map((h) => h.id));
     const mergedGoalIds = new Set(merged.goals.map((g) => g.id));
+    const keptCheckins = Object.values(merged.checkins)
+      .reduce((n, d) => n + Object.keys(d).length, 0);
+    const unionCheckins = Object.values(checkins)
+      .reduce((n, d) => n + Object.keys(d).length, 0);
     Object.defineProperty(merged, "mergeMeta", { value: {
       droppedHabits: imp.habits.filter((h) => !habitIds.has(h.id) && !mergedIds.has(h.id)).length,
-      droppedGoals: imp.goals.filter((g) => !goalIds.has(g.id) && !mergedGoalIds.has(g.id)).length
+      droppedGoals: imp.goals.filter((g) => !goalIds.has(g.id) && !mergedGoalIds.has(g.id)).length,
+      // e.g. merging past the 3650-per-habit cap drops the oldest entries;
+      // that must be reported, never silent.
+      droppedCheckins: Math.max(0, unionCheckins - keptCheckins)
     } });
     return merged;
   }
+  /* Check-in equality at storage precision: in-memory updatedAt carries
+     milliseconds (setCheckin stamps Date.now()) but compact storage
+     truncates it to whole seconds, so a baseline/external entry rebuilt
+     from storage differs from the untouched local entry by <1s. Comparing
+     raw JSON treated that as a local edit and resurrected check-ins the
+     other tab had deleted. Status/value/note still compare exactly, so a
+     real same-second edit is still detected. */
+  const sameCheckin = (a, b) => a === undefined || b === undefined ? a === b
+    : a.status === b.status && a.value === b.value && a.note === b.note &&
+      Math.floor((a.updatedAt || 0) / 1000) === Math.floor((b.updatedAt || 0) / 1000);
+  /* Three-way multi-tab merge: baseline is the last state both tabs
+     shared. A deletion on either side stays deleted when the other side
+     left that record untouched (the old union merge resurrected it);
+     a record edited on one side and deleted on the other survives with
+     the edit, so nothing is silently lost. Local settings/Pro win. */
+  function mergeExternal(baseline, current, external) {
+    const keep = { keepFutureDailyNotes: true };
+    const base = normalizeState(baseline, keep), cur = normalizeState(current, keep), ext = normalizeState(external, keep);
+    const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+    const pick = (b, c, e, eq = same) => {
+      if (eq(c, e)) return c;
+      if (eq(c, b)) return e; // only external changed (incl. deletion)
+      if (eq(e, b)) return c; // only local changed (incl. deletion)
+      if (c === undefined) return e; // deleted locally, edited externally
+      if (e === undefined) return c; // deleted externally, edited locally
+      return c; // both edited: local definition wins
+    };
+    const mergeList = (baseList, curList, extList) => {
+      const byId = (list) => new Map(list.map((x) => [x.id, x]));
+      const bM = byId(baseList), cM = byId(curList), eM = byId(extList), out = [];
+      for (const id of new Set([...bM.keys(), ...cM.keys(), ...eM.keys()])) {
+        const v = pick(bM.get(id), cM.get(id), eM.get(id));
+        if (v !== undefined) out.push(v);
+      }
+      return out;
+    };
+    const checkins = Object.create(null);
+    const habitIds = new Set([...Object.keys(base.checkins), ...Object.keys(cur.checkins), ...Object.keys(ext.checkins)]);
+    for (const id of habitIds) {
+      const bD = base.checkins[id] || {}, cD = cur.checkins[id] || {}, eD = ext.checkins[id] || {};
+      for (const k of new Set([...Object.keys(bD), ...Object.keys(cD), ...Object.keys(eD)])) {
+        let v;
+        if (cD[k] && eD[k] && !sameCheckin(cD[k], eD[k]) && !sameCheckin(cD[k], bD[k]) && !sameCheckin(eD[k], bD[k]))
+          // Both edited: newer wins, compared at the same whole-second
+          // storage precision (a same-second tie keeps local, as before).
+          v = Math.floor((eD[k].updatedAt || 0) / 1000) >
+              Math.floor((cD[k].updatedAt || 0) / 1000) ? eD[k] : cD[k];
+        else v = pick(bD[k], cD[k], eD[k], sameCheckin);
+        if (v !== undefined) { checkins[id] = checkins[id] || {}; checkins[id][k] = v; }
+      }
+    }
+    const dailyNotes = {}, dailyNoteUpdatedAt = {};
+    for (const k of new Set([...Object.keys(base.dailyNotes), ...Object.keys(cur.dailyNotes), ...Object.keys(ext.dailyNotes)])) {
+      let v, ts;
+      if (cur.dailyNotes[k] !== undefined && ext.dailyNotes[k] !== undefined &&
+          cur.dailyNotes[k] !== ext.dailyNotes[k] &&
+          cur.dailyNotes[k] !== base.dailyNotes[k] && ext.dailyNotes[k] !== base.dailyNotes[k]) {
+        // Both tabs edited the same note: newer edit wins.
+        const curTs = cur.dailyNoteUpdatedAt[k] || 0, extTs = ext.dailyNoteUpdatedAt[k] || 0;
+        v = extTs > curTs ? ext.dailyNotes[k] : cur.dailyNotes[k];
+        ts = extTs > curTs ? extTs : curTs;
+      } else {
+        v = pick(base.dailyNotes[k], cur.dailyNotes[k], ext.dailyNotes[k]);
+        ts = v === ext.dailyNotes[k] && v !== cur.dailyNotes[k] ? ext.dailyNoteUpdatedAt[k]
+          : v === cur.dailyNotes[k] ? cur.dailyNoteUpdatedAt[k] : base.dailyNoteUpdatedAt[k];
+      }
+      if (v !== undefined) { dailyNotes[k] = v; if (ts) dailyNoteUpdatedAt[k] = ts; }
+    }
+    return normalizeState({
+      habits: mergeList(base.habits, cur.habits, ext.habits), checkins, dailyNotes, dailyNoteUpdatedAt,
+      goals: mergeList(base.goals, cur.goals, ext.goals),
+      settings: cur.settings, pro: cur.pro
+    }, keep);
+  }
+  /* Undo a destructive action without deleting edits made while the Undo
+     toast was visible: start from the pre-action snapshot and re-apply
+     only the diff between the post-action state and the current state. */
+  function undoSnapshot(snapshot, after, current) {
+    const keep = { keepFutureDailyNotes: true };
+    const snap = normalizeState(snapshot, keep), post = normalizeState(after, keep), cur = normalizeState(current, keep);
+    const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+    const byId = (list) => new Map(list.map((x) => [x.id, x]));
+    const mergeList = (snapList, postList, curList) => {
+      const postById = byId(postList), curById = byId(curList);
+      const out = [];
+      for (const item of snapList) {
+        if (postById.has(item.id) && !curById.has(item.id)) continue; // deleted meanwhile
+        const curItem = curById.get(item.id);
+        out.push(curItem && postById.has(item.id) && !same(curItem, postById.get(item.id)) ? curItem : item);
+      }
+      for (const item of curList)
+        if (!postById.has(item.id) && !snapList.some((x) => x.id === item.id)) out.push(item); // created meanwhile
+      return out;
+    };
+    const habits = mergeList(snap.habits, post.habits, cur.habits);
+    // Null-prototype clone: a plain JSON clone would let an id like
+    // "toString" resolve to the inherited function in the loop below.
+    const checkins = Object.create(null);
+    for (const [id, days] of Object.entries(snap.checkins))
+      checkins[id] = JSON.parse(JSON.stringify(days));
+    const habitIds = new Set([...Object.keys(post.checkins), ...Object.keys(cur.checkins)]);
+    for (const id of habitIds) {
+      const postDays = post.checkins[id] || {}, curDays = cur.checkins[id] || {};
+      for (const k of new Set([...Object.keys(postDays), ...Object.keys(curDays)])) {
+        // Storage-precision equality, as in mergeExternal: a current entry
+        // rebuilt from storage (whole-second updatedAt) is not an interim
+        // edit of the millisecond-stamped post-action entry.
+        if (sameCheckin(postDays[k], curDays[k])) continue;
+        checkins[id] = checkins[id] || {};
+        if (curDays[k]) checkins[id][k] = curDays[k]; else delete checkins[id][k];
+      }
+    }
+    const dailyNotes = { ...snap.dailyNotes };
+    const dailyNoteUpdatedAt = { ...snap.dailyNoteUpdatedAt };
+    for (const k of new Set([...Object.keys(post.dailyNotes), ...Object.keys(cur.dailyNotes)])) {
+      if (post.dailyNotes[k] === cur.dailyNotes[k]) continue;
+      if (cur.dailyNotes[k]) {
+        dailyNotes[k] = cur.dailyNotes[k];
+        if (cur.dailyNoteUpdatedAt[k]) dailyNoteUpdatedAt[k] = cur.dailyNoteUpdatedAt[k];
+        else delete dailyNoteUpdatedAt[k];
+      } else { delete dailyNotes[k]; delete dailyNoteUpdatedAt[k]; }
+    }
+    return normalizeState({
+      habits, checkins, dailyNotes, dailyNoteUpdatedAt,
+      goals: mergeList(snap.goals, post.goals, cur.goals),
+      settings: same(post.settings, cur.settings) ? snap.settings : cur.settings,
+      pro: same(post.pro, cur.pro) ? snap.pro : cur.pro
+    }, keep);
+  }
   const csvCell = (v) => {
     let text = String(v ?? "");
-    if (/^[=+\-@\t\r]/.test(text)) text = "'" + text; // spreadsheet formula injection
+    // Spreadsheet formula injection, including after Unicode whitespace,
+    // zero-width/bidi marks, or a BOM that a spreadsheet may strip.
+    if (/^[\s\u0085\u200b-\u200f\u202a-\u202e\u2060\ufeff]*[=+\-@]/.test(text)) text = "'" + text;
     return `"${text.replace(/"/g, '""')}"`;
   };
   function exportCsv(state) {
-    const clean = normalizeState(state);
+    const clean = normalizeState(state, { keepFutureDailyNotes: true });
     const rows = [["habit", "category", "date", "status", "value", "unit", "note"]];
     for (const h of clean.habits) {
       const days = clean.checkins[h.id] || {};
@@ -771,7 +1035,7 @@
       if (!isScheduled(h, today)) continue;
       const e = (state.checkins[h.id] || {})[today];
       if (isDone(h, e) || (e && (e.status === "rest" || e.status === "skip"))) continue;
-      if (h.schedule === "weekly" && weekProgress(h, state.checkins[h.id] || {}, today).met) continue;
+      if (h.schedule === "weekly" && weekProgress(h, state.checkins[h.id] || {}, today, state.settings && state.settings.weekStartsOn).met) continue;
       const f = fired[h.id];
       if (f === today) continue;
       if (f && typeof f === "object" && f.date === today) {
@@ -788,7 +1052,7 @@
     isDateKey, todayKey, addDays, diffDays, weekday, weekStartKey, monthKeys, dateRange,
     uid, normalizeDigits, normalizeHabit, normalizeState, defaultState,
     isScheduled, isDone, progress, streakInfo, strength, stats, heatmap, weekProgress, TEMPLATES,
-    goalProgress, dueToday, todaySummary, exportState, parseImport, exportCsv, remindersDue, importSummary, mergeStates, serializeState, deserializeState, compactCheckins,
+    goalProgress, dueToday, todaySummary, exportState, parseImport, exportCsv, remindersDue, importSummary, mergeStates, mergeExternal, undoSnapshot, serializeState, deserializeState, compactCheckins,
     SUPPORT_CONFIG, FEATURES, freePro, normalizePro, validateLicenseKey, activateLicense,
     entitlements, hasFeature, advancedInsights
   };

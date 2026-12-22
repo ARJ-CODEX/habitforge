@@ -26,7 +26,7 @@
 
 ## Back law (2026-12-17)
 
-- Root-exit prompt was missing: Android Back / desktop close exited silently. The shipped Android shell is the manual WebView shell in `native-build/build-android-shells.py`, not Capacitor, so Capacitor `backButton` listeners never fire in the APK; the shell now delegates Back to `window.__arjBack()` and the web layer asks Stay/Exit at root, with stronger wording for unsaved data or running operations. Desktop close asks through `window.__arjRequestExit()`.
+- Root-exit prompt was missing: Android Back / desktop close exited silently. The shipped Android shell is Capacitor (`mobile/`, `@capacitor/app`): `app.js` registers the Capacitor App plugin `backButton` listener, which delegates to `window.__arjBack()`, and the web layer asks Stay/Exit at root, with stronger wording for unsaved data or running operations. Desktop (Electron) close asks through `window.__arjRequestExit()`.
 - Lesson: verify which native shell actually ships before trusting framework back handlers; test root Back, dirty-form Back, and window close on a real device/desktop before release.
 
 ## Permanent-test audit 2026-12-17 (group A, Android early)
@@ -43,12 +43,12 @@
   maskable icon opaque full-bleed verified from real PNG pixels,
   overflow guards, timer cleanup (no `unref`), service-worker precache
   completeness, corrupt-data/busy guards, hostile core inputs.
-- Android shell: added adaptive-icon layers (foreground artwork fitted
-  inside the 66/108 safe circle), round icons for every density, and
-  `android:roundIcon`; removed the unused INTERNET permission (the app
-  makes no network requests; external links open in the browser).
-  Dex completeness re-verified: 7 classes including anonymous `$1`-`$4`
-  and `ArjBridge` (the HabitForge crash lesson).
+- Android shell (Capacitor, `mobile/`): adaptive-icon foreground fitted
+  inside the 66/108 safe circle over a glossy-black background, legacy
+  and round launcher icons from the maskable artwork (set in the Android
+  workflow); `mobile/scripts/patch-android.mjs` removes the template
+  INTERNET permission (the app makes no network requests; external links
+  open in the browser), forces cleartext off, and disables Auto Backup.
 - Fixed: CSP had no `object-src`; added `object-src 'none'`. Note the any-purpose icon artwork fills ~97% of its frame, so launcher masks would crop it — the new adaptive foreground/round icons fit the artwork inside the safe circle instead. SW cache bumped.
 
 ## Desktop overflow audit Group 7 (2026-12-17)

@@ -2,8 +2,28 @@
 "use strict";
 const { app, BrowserWindow, shell, Menu, Notification, ipcMain } = require("electron");
 const path = require("node:path");
+const fs = require("node:fs");
+const { pathToFileURL } = require("node:url");
+// Packaged: electron-builder places the shared ../ files beside main.js
+// inside the asar. Development: they sit in the parent folder.
+function appRoot() {
+  for (const c of [__dirname, path.join(__dirname, "..")])
+    if (fs.existsSync(path.join(c, "index.html"))) return c;
+  return __dirname;
+}
+// Only the bundled app page may ever load in this window (a fragment is
+// fine). Any other file:// URL — e.g. an HTML file dropped onto the
+// window — must not run inside the shell with its preload.
+function isAppUrl(url) {
+  const base = pathToFileURL(path.join(appRoot(), "index.html")).href;
+  return url === base || url.startsWith(base + "#");
+}
 
 app.enableSandbox();
+// Windows toast notifications are attributed (and shown) under the app's
+// AppUserModelID; without it they can be dropped or shown as "Electron".
+// Must match build.appId in desktop/package.json.
+if (process.platform === "win32") app.setAppUserModelId("com.arj.habitforge");
 const gotLock = app.requestSingleInstanceLock();
 if (!gotLock) { app.quit(); }
 
@@ -16,7 +36,7 @@ function createWindow() {
   mainWindow = new BrowserWindow({
     width: 1180, height: 820, minWidth: 380, minHeight: 560,
     backgroundColor: "#0b0b0f",
-    icon: path.join(__dirname, "..", "icon-512.png"),
+    icon: path.join(appRoot(), "icon-512.png"),
     autoHideMenuBar: true,
     webPreferences: {
       preload: path.join(__dirname, "preload.js"),
@@ -29,10 +49,13 @@ function createWindow() {
     }
   });
   Menu.setApplicationMenu(null);
-  mainWindow.loadFile(path.join(__dirname, "..", "index.html"));
+  mainWindow.loadFile(path.join(appRoot(), "index.html"));
   // Navigation and window-open restrictions: the app is fully local.
   mainWindow.webContents.on("will-navigate", (event, url) => {
-    if (!url.startsWith("file://")) event.preventDefault();
+    if (!isAppUrl(url)) event.preventDefault();
+  });
+  mainWindow.webContents.on("will-redirect", (event, url) => {
+    if (!isAppUrl(url)) event.preventDefault();
   });
   mainWindow.webContents.setWindowOpenHandler(({ url }) => {
     if (/^https:\/\//.test(url)) shell.openExternal(url);
@@ -78,10 +101,11 @@ app.on("second-instance", () => {
 // Narrow, validated IPC: only a reminder notification with bounded text.
 ipcMain.handle("habitforge:notify", (event, payload) => {
   if (!mainWindow || event.sender !== mainWindow.webContents) return false;
+  if (!event.senderFrame || !isAppUrl(event.senderFrame.url)) return false;
   const title = typeof payload?.title === "string" ? payload.title.slice(0, 80) : "HabitForge";
   const body = typeof payload?.body === "string" ? payload.body.slice(0, 240) : "";
   if (!Notification.isSupported()) return false;
-  new Notification({ title, body, icon: path.join(__dirname, "..", "icon-192.png") }).show();
+  new Notification({ title, body, icon: path.join(appRoot(), "icon-192.png") }).show();
   return true;
 });
 

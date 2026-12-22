@@ -9,11 +9,11 @@ Build habits with flexible schedules, forgiving streaks, grace and rest days, ca
 <!-- download-status:start -->
 ## Download
 
-**Current version:** 1.1.1 (2026-12-17)
+**Current version:** 1.1.2 (2026-12-22)
 
-**Official downloads:** [GitHub Releases](https://github.com/ARJ-CODEX/habitforge/releases) (tag `v1.1.1`)
+**Official downloads:** [GitHub Releases](https://github.com/ARJ-CODEX/habitforge/releases) (tag `v1.1.2`)
 
-Version 1.1.1 is a native Android release by A.R.J. Download `HabitForge-1.1.1-android.apk` from the official GitHub Releases page above; it is signed with the A.R.J Android release key. There is no Web/PWA release.
+Version 1.1.2 is a native Android release by A.R.J. Download `HabitForge-1.1.2-android.apk` from the official GitHub Releases page above; it is signed with the A.R.J Android release key. There is no Web/PWA release.
 
 ### Verify before installing
 
@@ -30,7 +30,7 @@ Back inside HabitForge works immediately: it closes the open panel, sheet, or vi
 ## Install
 
 ### Android (APK)
-1. Download `HabitForge` APK from the project releases or the Android workflow artifact (`HabitForge-Android-APK`).
+1. Download `HabitForge` APK from the project releases or the Android workflow artifact (`HabitForge-Android-unsigned-test-build`, an unsigned test build, not the signed release APK).
 2. Open the APK on your phone. If Android asks, allow installs from your browser or file manager for this one install.
 3. Open HabitForge from your home screen and allow notifications if you want reminders.
 
@@ -75,7 +75,7 @@ Android (Capacitor):
 
 ```bash
 cd mobile
-npm install
+npm ci
 npm run sync                # stages app code, syncs Android project
 npx cap open android        # build/run in Android Studio, or:
 cd android && ./gradlew assembleDebug
@@ -85,7 +85,7 @@ Windows (Electron, secure defaults: sandbox, context isolation, no Node in rende
 
 ```bash
 cd desktop
-npm install
+npm ci
 npm run dist                # NSIS installer + portable executable in desktop/dist
 ```
 
@@ -93,7 +93,7 @@ GitHub Actions workflows build the Android APK (`.github/workflows/android.yml`)
 
 ## Platform notes and limitations
 
-- Android release builds are unsigned unless signing secrets are configured; the debug APK is installable for direct use. Store distribution requires a signed release build (AAB) with the owner's key.
+- CI Android builds are unsigned unless signing secrets are configured in CI; the official GitHub Release APK is signed with the A.R.J Android release key (see Download). Store distribution requires a signed release build (AAB) with the owner's key.
 - Windows builds are unsigned unless a code-signing certificate is configured, so SmartScreen may warn on first run.
 - Reminder timing depends on OS notification permission and battery policy (Android Doze can defer; force-stop cancels scheduling until reopened; Windows reminders fire while HabitForge runs); an in-app reminder banner with snooze/dismiss is the reliable fallback.
 - Data is local only. Export a JSON backup before changing devices or reinstalling.

@@ -46,7 +46,9 @@ test("hostile stored state is normalized and capped", () => {
       null, "junk", { name: "" }
     ],
     checkins: {
-      x: { "2026-01-01": { status: "evil", value: "lots", note: "n".repeat(999) }, "bad-date": done(), "2026-02-30": done() },
+      x: { "2026-01-01": { status: "evil", value: "lots", note: "n".repeat(999) },
+        "2026-01-02": { status: "done", value: 1, note: "n".repeat(999) },
+        "bad-date": done(), "2026-02-30": done() },
       ghost: { "2026-01-01": done() }
     },
     goals: [{ title: "G", habitId: "ghost", metric: "evil", target: -1 }, { title: "" }],
@@ -58,8 +60,9 @@ test("hostile stored state is normalized and capped", () => {
   assert.equal(s.habits[0].graceDays, Core.LIMITS.graceMax);
   assert.equal(s.habits[0].reminderTime, "");
   assert.equal(s.checkins.ghost, undefined);
-  assert.deepEqual(Object.keys(s.checkins.x), ["2026-01-01"]);
-  assert.equal(s.checkins.x["2026-01-01"].note.length, Core.LIMITS.note);
+  assert.deepEqual(Object.keys(s.checkins.x), ["2026-01-02"],
+    "unknown status dropped, not fabricated as done");
+  assert.equal(s.checkins.x["2026-01-02"].note.length, Core.LIMITS.note);
   assert.equal(s.goals.length, 1);
   assert.equal(s.goals[0].habitId, "");
   assert.equal(s.settings.weekStartsOn, 1);
