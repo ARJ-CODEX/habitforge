@@ -5,17 +5,17 @@ HabitForge is an installable Android and Windows app by A.R.J. It works offline,
 <!-- download-status:start -->
 ## Download
 
-**Current version:** 1.1.2 (2026-12-22)
+**Current version:** 1.1.3 (2026-12-26)
 
-**Official downloads:** [GitHub Releases](https://github.com/ARJ-CODEX/habitforge/releases) (tag `v1.1.2`)
+**Official downloads:** [GitHub Releases](https://github.com/ARJ-CODEX/habitforge/releases) (tag `v1.1.3`)
 
-Version 1.1.2 is a native Android release by A.R.J. Download `HabitForge-1.1.2-android.apk` from the official GitHub Releases page above; it is signed with the A.R.J Android release key. There is no Web/PWA release.
+Version 1.1.3 is a native Android release by A.R.J. Download `HabitForge-1.1.3-android.apk` from the official GitHub Releases page above; it is signed with the A.R.J Android release key. There is no Web/PWA release.
 
 ### Verify before installing
 
 - Download only from the official GitHub Releases page above.
 - Verify the SHA-256 checksum of every downloaded asset against `SHA256SUMS` published with this release before installing or running it; checksum verification does not replace code signing.
-- No Pro checkout, sponsor link, crypto gateway, or wallet address is configured in this release, and no payment is taken in the app. The free version is complete.
+- No Pro checkout is configured in this release and no payment is taken in the app. To support A.R.J voluntarily, use the coffee icon in the app or the official donate page: https://arj-donate.pages.dev. The free version is complete.
 - See [CHANGELOG.md](CHANGELOG.md) for version history and update notes. Back up or export your data before updating when the app provides an export option.
 <!-- download-status:end -->
 
@@ -84,7 +84,7 @@ Chain menu: Today, Habits, Calendar, Stats, Goals, Pro, Guide, Settings. Each sc
 
 The **free plan is the complete habit tracker**: habits, schedules, streaks with grace and rest days, calendar, 26-week heatmaps, statistics, goals, reminders, and JSON/CSV export are included for everyone, with no account and no ads. **Pro** only adds extras on top — advanced cross-habit insights in Statistics (best weekday overall, average habit strength, most consistent habit) and a 52-week heatmap on each habit — and supports continued development by A.R.J. Nothing free is taken away if you never upgrade.
 
-Open **Pro** in the menu to see your current plan and the full free-versus-Pro list. **Pro cannot be bought yet:** no checkout, sponsor page, or crypto payment details are configured, so the Buy, Sponsor, and Crypto buttons are shown as "not available yet" and no payment is taken in the app. There is no wallet address to send anything to; if someone elsewhere claims to collect payment for HabitForge, treat it as a scam until the details appear in the app and on the project page.
+Open **Pro** in the menu to see your current plan and the full free-versus-Pro list. **Pro cannot be bought yet:** no Pro checkout is configured, so the Buy Pro button is shown as "not available yet" and no payment is taken in the app. To support A.R.J voluntarily, tap the coffee icon in the side menu on desktop, or in Support below on phones — it opens the official donate page (arj-donate.pages.dev). If someone elsewhere claims to collect payment for HabitForge, treat it as a scam — never send money or crypto to any other address or page claiming to represent HabitForge or A.R.J.
 
 If A.R.J has already issued you a license key (`HF-PRO-XXXX-XXXX-XXXX-XXXX`), activate it on the **Pro** screen. Activation checks the key's format and checksum **on your device only** — no server, account, or network — so it works offline, and it is not copy protection. Your full key is never stored or included in backups; only its last group and a fingerprint stay on the device, and backups never carry the license, so re-enter the key after restoring on a new device. Removing the license, or staying free, never deletes your habits or history.
 

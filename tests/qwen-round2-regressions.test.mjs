@@ -47,7 +47,7 @@ test("C1/C2/I1/I3/I8/I12 source guards", () => {
   assert.match(app, /Sample habits removed\. Create your first habit\.", undoTo\(before/, "remove samples undoable");
   assert.match(app, /saving an empty field does not clear the check-in/, "empty value save does not delete");
   assert.match(app, /Check-in cleared\.", undoTo\(before/, "explicit 0 clear is undoable");
-  assert.match(read("sw.js"), /habitforge-v9/, "SW cache bumped");
+  assert.match(read("sw.js"), /habitforge-v12/, "SW cache bumped");
   assert.match(app, /!isNative\(\)/, "SW not registered in native shell");
 });
 

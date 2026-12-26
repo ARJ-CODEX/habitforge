@@ -811,6 +811,21 @@
     return card;
   }
 
+
+  /* A.R.J links, menu-only: the rail set shows only in the always-open
+     desktop side menu. On phones the rail is the bottom nav (its set is
+     hidden), so the Pro support panel carries the one phone set -- a
+     clone of the rail set, shown only at phone widths by CSS, so
+     exactly one set is visible in any state and no footer bar exists. */
+  function arjPanelLinks() {
+    const railLinks = document.querySelector("#rail .arj-links");
+    if (!railLinks) return null;
+    const links = railLinks.cloneNode(true);
+    links.classList.add("arj-panel-links");
+    return h("div", { class: "arj-panel" }, links,
+      h("p", { class: "arj-copy" }, "© A.R.J"));
+  }
+
   function renderPro(root) {
     const ent = Core.entitlements(state);
     const isPro = ent.plan === "pro";
@@ -823,7 +838,7 @@
         : "The free plan is the complete habit tracker — habits, streaks, calendar, statistics, goals, reminders, and backup/export are all included, with no account and no ads. Pro only adds extras; nothing you use today is taken away."),
       h("p", { class: "meta" }, cfg.checkoutUrl
         ? "Pro is sold through the checkout page linked below. This app itself never takes or processes payment."
-        : "Pro cannot be bought yet: no checkout, sponsor page, or crypto payment details are configured, so there is nothing to pay and no payment is taken here. If A.R.J has already issued you a license key, you can activate it below."));
+        : "Pro cannot be bought yet: no Pro checkout is configured, so there is nothing to pay for Pro and no payment is taken here. To support A.R.J voluntarily, tap the coffee icon in the side menu on desktop, or in Support below on phones — it opens the official donate page (arj-donate.pages.dev). If A.R.J has already issued you a license key, you can activate it below."));
     root.append(status);
 
     const featureList = (tier) => h("ul", { class: "feature-list" },
@@ -876,16 +891,9 @@
     const actions = h("div", { class: "card-actions" });
     if (cfg.checkoutUrl) actions.append(h("a", { class: "gold-btn link-btn", href: cfg.checkoutUrl, target: "_blank", rel: "noopener noreferrer" }, "Buy Pro"));
     else actions.append(btn("Buy Pro — not available yet", "gold-btn", () => {}, { disabled: true, "aria-disabled": "true" }));
-    if (cfg.sponsorUrl) actions.append(h("a", { class: "ghost-btn link-btn", href: cfg.sponsorUrl, target: "_blank", rel: "noopener noreferrer" }, "Sponsor HabitForge"));
-    else actions.append(btn("Sponsor page — not available yet", "ghost-btn", () => {}, { disabled: true, "aria-disabled": "true" }));
-    if (cfg.crypto.enabled && cfg.crypto.wallets.length) {
-      support.append(h("p", { class: "meta" }, `Crypto payment${cfg.crypto.provider ? " via " + cfg.crypto.provider : ""}: send only to the addresses below, on the stated network.`),
-        h("ul", { class: "feature-list" }, cfg.crypto.wallets.map((w) =>
-          h("li", {}, `${w.currency} (${w.network}): ${w.address}`))));
-    } else {
-      actions.append(btn("Crypto payment — not available yet", "ghost-btn", () => {}, { disabled: true, "aria-disabled": "true" }));
-      support.append(h("p", { class: "meta" }, "No sponsor page, checkout, crypto provider, or wallet address is configured yet, so there is currently no way to pay — and no address to send anything to. If someone elsewhere claims to collect payment for HabitForge, treat it as a scam until the details appear here and on the project page."));
-    }
+    support.append(h("p", { class: "meta" }, "To support A.R.J voluntarily, tap the coffee icon in the side menu on desktop, or in Support below on phones — it opens the official donate page (arj-donate.pages.dev). Pro checkout is not configured yet, so Pro cannot be bought here. If someone elsewhere claims to collect payment for HabitForge, treat it as a scam — never send money or crypto to any other address or page claiming to represent HabitForge or A.R.J."));
+    const panelLinks = arjPanelLinks();
+    if (panelLinks) support.append(panelLinks);
     support.append(actions,
       h("p", { class: "meta" }, "Project page: ",
         h("a", { href: REPO_URL, target: "_blank", rel: "noopener noreferrer" }, REPO_URL)));
@@ -1105,7 +1113,7 @@
     root.append(data);
     const about = h("section", { class: "card", style: "margin-top:14px" },
       h("h2", { class: "section", style: "margin-top:0" }, "About"),
-      h("p", { class: "meta" }, "HabitForge 1.1.2 · FORGE · Copyright (c) A.R.J. All rights reserved. Installable on Android and Windows; works fully offline after installation."),
+      h("p", { class: "meta" }, "HabitForge 1.1.3 · FORGE · Copyright (c) A.R.J. All rights reserved. Installable on Android and Windows; works fully offline after installation."),
       h("p", { class: "meta" }, "Project page: ",
         h("a", { href: REPO_URL, target: "_blank", rel: "noopener noreferrer" }, REPO_URL)));
     // Install must be reachable on phones too, where the rail button is hidden.

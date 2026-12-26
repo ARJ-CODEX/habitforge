@@ -308,3 +308,54 @@ input[type="number"]{direction:ltr;text-align:left;font-variant-numeric:tabular-
 /* Overflow audit 2026-12-17 (Group 7): bottom-nav labels were .62rem
    (9.92px) at <=820px, below the readable floor. */
 @media (max-width:820px){.nav-item{font-size:12px}}
+
+/* A.R.J links: GitHub, apps home, donate (approved NoteForge design).
+   Menu-only (user law 2026-12-26): there is NO footer bar in any state
+   and no reserved footer strip. Exactly one icon set is visible per
+   state:
+   - Desktop (>820px): the rail is an always-open side menu, so the set
+     in its footer (icons above © A.R.J) is the one set. The phone
+     panel copy inside the Pro support card stays hidden.
+   - Phone (<=820px): the rail collapses to the bottom nav, so its icon
+     set and © line are hidden with the brand -- nothing stacks above
+     the bottom nav. The one phone set lives inside the Pro support
+     panel, reachable from the bottom nav's Pro item. */
+.arj-links{display:flex;align-items:center;justify-content:center;gap:14px}
+.arj-links a{width:46px;height:46px;flex:none;border-radius:50%;overflow:hidden;display:flex;align-items:center;justify-content:center;color:#f6d365;background:linear-gradient(160deg,#23232f,#101016);border:1px solid rgba(232,183,58,.55);box-shadow:0 8px 20px rgba(0,0,0,.38),inset 0 1px 0 rgba(255,240,190,.28);transition:transform .18s cubic-bezier(.22,1,.36,1),border-color .18s}
+.arj-links a:hover{transform:translateY(-2px) scale(1.04);border-color:#e01e2b}
+.arj-links a:active{transform:scale(.93)}
+.arj-links svg{width:25px;height:25px;fill:currentColor}
+.arj-links img{width:100%;height:100%;object-fit:cover;display:block}
+.arj-copy{margin:5px 0 0;text-align:center;color:var(--muted);font-size:11px;line-height:14px;letter-spacing:.4px}
+#rail .arj-links{margin-top:auto;flex:none}
+#rail .rail-copy{flex:none;margin:6px 0 4px}
+.rail-foot{flex:none}
+#rail .install-btn{margin-top:0}
+/* Phone panel copy: hidden wherever the side menu is open. */
+.arj-panel{display:none}
+@media(prefers-reduced-motion:reduce){.arj-links a{transition:none}}
+
+/* App frame: main is the scroller and ends at the viewport bottom
+   (desktop) or exactly above the bottom nav (phone). No footer strip
+   is reserved, so the reclaimed height goes back to content. */
+html,body{height:100dvh}
+body{display:flex;flex-direction:column;overflow:hidden}
+#app{flex:1 1 auto;min-height:0}
+main{min-height:0;overflow-y:auto;padding-bottom:24px}
+#rail{height:auto;overflow:hidden}
+#navList{flex:1 1 auto;min-height:0;overflow-y:auto}
+#toast{bottom:24px}
+.modal-back{padding-bottom:10px}
+.modal{max-height:min(92vh,calc(100dvh - 20px))}
+@media(max-width:820px){
+  /* Reserve only the bottom nav itself (72px + safe area). */
+  body{padding-bottom:calc(72px + env(safe-area-inset-bottom))}
+  main{padding-bottom:24px}
+  /* Bottom nav carries nav items only: no icons, no © above it. */
+  #rail .arj-links,#rail .rail-copy{display:none}
+  /* The one phone set, inside the Pro support panel. */
+  .arj-panel{display:block;margin:14px 0 4px;text-align:center}
+  #toast{bottom:calc(84px + env(safe-area-inset-bottom))}
+  .modal-back{padding-bottom:calc(82px + env(safe-area-inset-bottom))}
+  .modal{max-height:calc(100dvh - 92px - env(safe-area-inset-bottom))}
+}

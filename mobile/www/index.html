@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en" dir="ltr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b0b0f">
+<meta name="description" content="HabitForge for Android and Windows: build habits with streaks, grace days, calendars, statistics, goals, and reminders. Works offline. By A.R.J.">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; connect-src 'self'; worker-src 'self'; manifest-src 'self'; base-uri 'none'; object-src 'none'; form-action 'none'">
+<title>HabitForge</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="favicon.ico" sizes="any">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<div id="app">
+  <nav id="rail" aria-label="HabitForge menu">
+    <div class="brand" aria-label="HabitForge">
+      <span class="brand-icon" aria-hidden="true"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><rect x="18" y="18" width="476" height="476" rx="108" fill="#0b0b0f" stroke="#d4af37" stroke-width="14"/><rect x="90" y="316" width="332" height="130" rx="24" fill="#14141d" stroke="#d4af37" stroke-width="11"/><path d="M90 340 a24 24 0 0 1 24-24 h284 a24 24 0 0 1 24 24 v16 H90 Z" fill="#d90429"/><rect x="146" y="290" width="21" height="52" rx="10.5" fill="#f5d66e" stroke="#0b0b0f" stroke-width="6"/><rect x="345" y="290" width="21" height="52" rx="10.5" fill="#f5d66e" stroke="#0b0b0f" stroke-width="6"/><path d="M176 402 H336" stroke="#d4af37" stroke-width="12" stroke-linecap="round"/><circle cx="176" cy="402" r="27" fill="#0b0b0f" stroke="#d4af37" stroke-width="13"/><circle cx="336" cy="402" r="27" fill="#0b0b0f" stroke="#d4af37" stroke-width="13"/><circle cx="256" cy="402" r="29" fill="#d90429" stroke="#f5d66e" stroke-width="10"/><path d="M241 402 l11 11 l19 -21" fill="none" stroke="#f5d66e" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/><path d="M276 62 C308 132 352 180 352 252 a96 96 0 1 1 -192 0 C160 184 212 138 236 88 C242 130 256 156 276 174 C260 136 264 96 276 62Z" fill="#d90429" stroke="#0b0b0f" stroke-width="10" stroke-linejoin="round"/><path d="M266 146 C290 190 314 218 314 256 a58 58 0 1 1 -116 0 C198 212 232 180 244 148 C248 180 258 198 272 210 C260 188 260 166 266 146Z" fill="#ff6e1e"/><path d="M196 280 L242 324 L332 216" fill="none" stroke="#0b0b0f" stroke-width="37" stroke-linecap="round" stroke-linejoin="round"/><path d="M196 280 L242 324 L332 216" fill="none" stroke="#f5d66e" stroke-width="21" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+      <span class="brand-text"><strong>HabitForge</strong><small>FORGE · A.R.J</small></span>
+    </div>
+    <div id="navList" role="list"></div>
+    <button id="installBtn" class="install-btn" type="button" hidden>Install app</button>
+    <nav class="arj-links" aria-label="A.R.J links"><a href="https://github.com/ARJ-CODEX" target="_blank" rel="noopener noreferrer" aria-label="A.R.J on GitHub" title="GitHub"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27s1.36.09 2 .27c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg></a><a href="https://arj-apps.pages.dev" target="_blank" rel="noopener noreferrer" aria-label="A.R.J apps" title="A.R.J apps"><img src="arj-home.webp" alt=""></a><a href="https://arj-donate.pages.dev" target="_blank" rel="noopener noreferrer" aria-label="Support A.R.J" title="Support A.R.J"><img src="arj-donate.webp" alt=""></a></nav>
+    <p class="arj-copy rail-copy">© A.R.J</p>
+    <p class="rail-foot">Offline · Private<br>Android &amp; Windows</p>
+  </nav>
+  <main id="main" tabindex="-1">
+    <header id="topbar">
+      <button id="backBtn" class="icon-btn back-btn" type="button" aria-label="Back to list" hidden>← Back</button>
+      <div class="top-title"><h1 id="viewTitle">Today</h1><p id="viewSub"></p></div>
+      <button id="addBtn" class="primary-btn" type="button">+ New habit</button>
+    </header>
+    <section id="view" aria-live="off"></section>
+  </main>
+</div>
+<div id="modalRoot"></div>
+<div id="toast" role="status" aria-live="polite"></div>
+<script src="core.js"></script>
+<script src="guide.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

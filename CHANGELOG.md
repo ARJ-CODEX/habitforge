@@ -6,6 +6,10 @@ All notable changes to HabitForge are recorded here. Format follows Keep a Chang
 
 ## [Unreleased]
 
+## [1.1.3] - 2026-12-26
+
+- Added the A.R.J link icons (GitHub, A.R.J apps home, and coffee donate) in the menu/sidebar and fixed bottom footer where the layout allows, with the official donate page for voluntary support.
+
 ## [1.1.2] - 2026-12-22
 
 ### Fixed

@@ -1,9 +1,10 @@
 /* HabitForge offline shell. Copyright (c) A.R.J. All rights reserved. */
 "use strict";
-const CACHE = "habitforge-v9";
+const CACHE = "habitforge-v12";
 const ASSETS = ["./", "index.html", "style.css", "core.js", "guide.js", "app.js",
   "manifest.webmanifest", "icon.svg", "icon-192.png", "icon-512.png",
-  "icon-maskable-512.png", "apple-touch-icon.png", "favicon.ico"];
+  "icon-maskable-512.png", "apple-touch-icon.png", "favicon.ico",
+  "arj-home.webp", "arj-donate.webp"];
 self.addEventListener("install", (event) => {
   /* Cache each asset independently: one missing file (for example a binary
      icon dropped by a packaging step) must not fail the whole install and
