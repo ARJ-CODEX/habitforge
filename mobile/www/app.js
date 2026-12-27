@@ -910,7 +910,7 @@
     wrap.append(h("div", { class: "empty-actions", style: "justify-content:flex-start" },
       btn("Create a habit", "primary-btn", () => openHabitEditor(null)),
       btn("Go to Today", "ghost-btn", () => navigate("today"))));
-    wrap.append(h("p", {}, "HabitForge is an installable Android and Windows app by A.R.J. It works offline, needs no account, and keeps your data on your device."));
+    wrap.append(h("p", {}, "HabitForge is an installable Android and Windows app. It works offline, needs no account, and keeps your data on your device."));
     // Buttons, not #guide-* anchors: fragment links push state=null
     // history entries whose popstate used to reset the view to Today.
     wrap.append(h("nav", { class: "guide-contents", "aria-label": "Guide contents" },
@@ -1113,7 +1113,7 @@
     root.append(data);
     const about = h("section", { class: "card", style: "margin-top:14px" },
       h("h2", { class: "section", style: "margin-top:0" }, "About"),
-      h("p", { class: "meta" }, "HabitForge 1.1.3 · FORGE · Copyright (c) A.R.J. All rights reserved. Installable on Android and Windows; works fully offline after installation."),
+      h("p", { class: "meta" }, "HabitForge 1.1.4 · FORGE · Copyright (c) A.R.J. All rights reserved. Installable on Android and Windows; works fully offline after installation."),
       h("p", { class: "meta" }, "Project page: ",
         h("a", { href: REPO_URL, target: "_blank", rel: "noopener noreferrer" }, REPO_URL)));
     // Install must be reachable on phones too, where the rail button is hidden.

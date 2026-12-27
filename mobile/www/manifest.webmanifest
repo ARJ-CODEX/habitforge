@@ -2,7 +2,7 @@
   "name": "HabitForge",
   "short_name": "HabitForge",
   "id": "habitforge",
-  "description": "Build habits with streaks, grace days, calendars, statistics, goals, and reminders. Works offline. By A.R.J.",
+  "description": "Build habits with streaks, grace days, calendars, statistics, goals, and reminders. Works offline.",
   "lang": "en",
   "start_url": ".",
   "scope": ".",
