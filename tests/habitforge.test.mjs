@@ -283,7 +283,12 @@ test("installable packaging: manifest, icons, workflows, desktop security", () =
   const desktopPkg = JSON.parse(read("desktop/package.json"));
   assert.deepEqual(desktopPkg.build.win.target, ["nsis", "portable"]);
   const cap = JSON.parse(read("mobile/capacitor.config.json"));
-  assert.equal(cap.appId, "com.arj.habitforge");
+  assert.equal(cap.appId, "io.github.arjcodex.habitforge");
+  // Package identity must match the previously released APK (1.1.4):
+  // applicationId is the install identity; namespace/Java package may differ.
+  assert.match(read("mobile/android/app/build.gradle"), /applicationId "io\.github\.arjcodex\.habitforge"/);
+  assert.ok(read("mobile/android/app/src/main/AndroidManifest.xml").includes("com.arj.habitforge.WIDGET_CHECK"));
+  assert.ok(read("mobile/android/app/src/main/java/com/arj/habitforge/HabitWidgetProvider.java").includes("com.arj.habitforge.WIDGET_CHECK"));
   assert.equal(cap.server.cleartext, false);
   assert.match(read(".github/workflows/android.yml"), /assembleDebug/);
   assert.match(read(".github/workflows/windows.yml"), /npm run dist/);

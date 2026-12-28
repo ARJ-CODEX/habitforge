@@ -359,3 +359,10 @@ main{min-height:0;overflow-y:auto;padding-bottom:24px}
   .modal-back{padding-bottom:calc(82px + env(safe-area-inset-bottom))}
   .modal{max-height:calc(100dvh - 92px - env(safe-area-inset-bottom))}
 }
+/* Paid-feature batch3: chain note, habit links, progress card preview.
+   All wrap inside their frames at any width/font scale. */
+.chain-note{color:var(--gold-l);font-weight:600;margin:0 0 10px;overflow-wrap:anywhere}
+.link-sentence{overflow-wrap:anywhere;line-height:1.55}
+.link-sentence .badge{vertical-align:middle;white-space:nowrap}
+.progress-card-img{display:block;width:min(100%,420px);height:auto;margin:12px auto;border-radius:16px;border:1px solid var(--line)}
+.meta,.modal p{overflow-wrap:anywhere}

@@ -71,6 +71,8 @@
     return statsCache.get(key);
   }
   let saveTimer = null;
+  let widgetTimer = null;
+  let widgetSyncBusy = false;
   function save(immediate = false) {
     statsCache.clear();
     const write = () => {
@@ -103,6 +105,7 @@
         lastSynced = JSON.stringify(state);
         if (storageError) { storageError = false; render(); }
         scheduleNativeReminders();
+        if (typeof syncWidgetSnapshot === "function") syncWidgetSnapshot();
         return true;
       } catch {
         // Quota/private-mode failure must be loud and persistent, not a
@@ -454,7 +457,7 @@
       : h("h3", {}, btn(habit.name, "habit-name", () => openDetail(habit.id),
           { "aria-label": `See progress for ${habit.name}` }));
     const body = h("div", { style: "flex:1;min-width:0" }, title,
-      h("p", { class: "meta" }, `${scheduleLabel(habit)} · ${targetLabel(habit)} · ${habit.category}${habit.cue ? " · Cue: " + habit.cue : ""}${habit.reminderTime ? " · Reminder " + habit.reminderTime : ""}`),
+      h("p", { class: "meta" }, `${scheduleLabel(habit)} · ${targetLabel(habit)} · ${habit.category}${habit.cue ? " · Cue: " + habit.cue : ""}${habit.cueAfterHabitId && state.habits.find((x) => x.id === habit.cueAfterHabitId) ? " · After: " + state.habits.find((x) => x.id === habit.cueAfterHabitId).name : ""}${(habit.reminderTimes && habit.reminderTimes.length) ? " · Reminder" + (habit.reminderTimes.length > 1 ? "s " : " ") + habit.reminderTimes.join(", ") : ""}`),
       badges.children.length ? badges : null);
     const card = h("article", { class: "card" + (done ? " done" : "") },
       h("div", { class: "card-head" }, check, body));
@@ -550,6 +553,16 @@
          }, true, { confirm: "Replace my data", cancel: "Keep my data" })),
          btn("Import a backup", "ghost-btn", () => navigate("settings"))]));
       return;
+    }
+    const chain = Core.chainDue(state, today);
+    if (chain.length) {
+      root.append(h("h2", { class: "section" }, "Next in your chain"),
+        h("div", { class: "grid" }, chain.map(({ habit, after }) => {
+          const card = habitCard(habit, today);
+          card.prepend(h("p", { class: "meta chain-note" },
+            `⛓ ${after.name} is done — ${habit.name} is next.`));
+          return card;
+        })));
     }
     if (!due.length) root.append(emptyState("Nothing due today",
       "No habit is scheduled for today. Your other habits are listed below.",
@@ -733,6 +746,12 @@
           h("td", {}, st.rate30 + "%"), h("td", {}, st.rate90 + "%"), h("td", {}, String(st.totalDone)));
       })));
     root.append(h("section", { class: "card", style: "overflow-x:auto" }, table));
+    root.append(habitLinksCard());
+    root.append(h("section", { class: "card", style: "margin-top:14px", "aria-label": "Shareable progress card" },
+      h("h2", { class: "section", style: "margin-top:0" }, "Progress card"),
+      h("p", { class: "meta" }, "Make a shareable image of your progress on this device. It shows totals and your longest streak only — never notes — and nothing is sent anywhere until you share it yourself."),
+      h("div", { class: "card-actions" },
+        btn("Create progress card", "gold-btn", () => openProgressCard()))));
     root.append(advancedInsightsCard());
     root.append(h("p", { class: "meta", style: "margin-top:14px" }, "Heatmaps show the last 26 weeks. Tap a habit name above for its weekday pattern and full statistics."));
     for (const habit of active.slice(0, 6)) {
@@ -756,8 +775,11 @@
       h("span", { class: "meta" }, "Goals update automatically from your check-ins."),
       h("span", { class: "spacer" }),
       btn("+ New goal", "gold-btn", () => openGoalEditor(null))));
+    // One metric cache for the whole render: goals sharing a habit or
+    // the "All habits" aggregate must not rescan every habit per goal.
+    const goalCache = new Map();
     root.append(h("div", { class: "grid" }, state.goals.map((goal) => {
-      const p = Core.goalProgress(goal, state);
+      const p = Core.goalProgress(goal, state, undefined, goalCache);
       const habit = state.habits.find((x) => x.id === goal.habitId);
       const metricLabel = { streak: habit ? (habit.schedule === "weekly" ? "week streak" : "day streak") : "best streak (days or weeks)", total: "completions", rate30: "% over 30 days" }[goal.metric];
       return h("article", { class: "card" + (p.complete ? " done" : "") },
@@ -781,6 +803,138 @@
      Core.SUPPORT_CONFIG, which ships empty until A.R.J supplies real
      public details, so those paths render as clearly unavailable
      placeholders instead of fake buttons or invented addresses. */
+  /* Free for everyone: which habits move together, in plain language. */
+  function habitLinksCard() {
+    const card = h("section", { class: "card", style: "margin-top:14px", "aria-label": "Habit links" },
+      h("h2", { class: "section", style: "margin-top:0" }, "Habit links"));
+    const result = Core.habitLinks(state);
+    if (!result.links.length) {
+      card.append(h("p", { class: "meta" },
+        "No clear link between your habits yet. HabitForge compares finished days over the last 90 days and only reports a link when there are at least 14 comparable days and a real difference — keep checking in and patterns will appear here in plain language." +
+        (result.excludedWeekly ? ` Times-per-week habits (${result.excludedWeekly}) are not paired day-by-day, because their days off are part of the plan.` : "")));
+      return card;
+    }
+    for (const link of result.links)
+      card.append(h("p", { class: "link-sentence" },
+        h("span", { class: "badge streak" }, `${link.strengthLabel} link`), " " + link.sentence));
+    if (result.excludedWeekly)
+      card.append(h("p", { class: "meta" },
+        `Times-per-week habits (${result.excludedWeekly}) are not paired day-by-day, because their days off are part of the plan.`));
+    return card;
+  }
+
+  /* Shareable progress card: drawn on a canvas on this device from
+     aggregates only (Core.progressCardData carries no notes). The user
+     previews it and chooses Share or Download; cancel is honest. */
+  function drawProgressCard() {
+    const data = Core.progressCardData(state);
+    const canvas = document.createElement("canvas");
+    canvas.width = 1080; canvas.height = 1080;
+    const ctx = canvas.getContext("2d");
+    const bg = ctx.createLinearGradient(0, 0, 1080, 1080);
+    bg.addColorStop(0, "#1b1b26"); bg.addColorStop(1, "#0b0b0f");
+    ctx.fillStyle = bg; ctx.fillRect(0, 0, 1080, 1080);
+    ctx.strokeStyle = "#d4af37"; ctx.lineWidth = 10;
+    ctx.strokeRect(36, 36, 1008, 1008);
+    ctx.fillStyle = "#d90429"; ctx.fillRect(36, 36, 1008, 18);
+    ctx.textAlign = "center";
+    ctx.fillStyle = "#f5d66e";
+    ctx.font = "700 92px system-ui, sans-serif";
+    ctx.fillText("HabitForge", 540, 190);
+    ctx.fillStyle = "#b8b0a0"; ctx.font = "400 44px system-ui, sans-serif";
+    ctx.fillText(data.date, 540, 258);
+    ctx.font = "128px system-ui, sans-serif";
+    ctx.fillText("🔥", 540, 440);
+    ctx.fillStyle = "#f2ead2"; ctx.font = "700 64px system-ui, sans-serif";
+    const wrap = (text, y, maxWidth, lineHeight) => {
+      const words = String(text).split(" ");
+      let line = "", lines = 0;
+      for (const word of words) {
+        const trial = line ? line + " " + word : word;
+        if (ctx.measureText(trial).width > maxWidth && line) {
+          if (lines >= 1) { line += "…"; break; }
+          ctx.fillText(line, 540, y + lines * lineHeight); lines++; line = word;
+        } else line = trial;
+      }
+      if (line) { ctx.fillText(line, 540, y + lines * lineHeight); lines++; }
+      return y + lines * lineHeight;
+    };
+    let y = 560;
+    for (const line of data.lines) { y = wrap(line, y, 920, 78) + 26; if (y > 940) break; }
+    ctx.fillStyle = "#d4af37"; ctx.font = "600 40px system-ui, sans-serif";
+    ctx.fillText("© A.R.J", 540, 1000);
+    return canvas;
+  }
+  async function shareProgressCard(canvas) {
+    busyOps++;
+    try {
+      const blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/png"));
+      if (!blob) { toast("The progress card could not be created on this device."); return; }
+      const name = `habitforge-progress-${Core.todayKey()}.png`;
+      if (isNative()) {
+        const plugins = window.Capacitor.Plugins || {};
+        if (!plugins.Filesystem || !plugins.Share) {
+          toast("Sharing is not available in this Android build. Update HabitForge, then try again.");
+          return;
+        }
+        const base64 = await new Promise((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = () => resolve(String(reader.result).split(",")[1] || "");
+          reader.onerror = reject;
+          reader.readAsDataURL(blob);
+        });
+        const cachePath = `exports/${Date.now()}-${name}`;
+        try {
+          if (typeof plugins.Filesystem.readdir === "function") {
+            try {
+              const old = await plugins.Filesystem.readdir({ path: "exports", directory: "CACHE" });
+              for (const f of (old && old.files) || [])
+                plugins.Filesystem.deleteFile({ path: "exports/" + (f.name || f), directory: "CACHE" })
+                  .catch(() => { /* cache is OS-reclaimable */ });
+            } catch { /* no exports folder yet */ }
+          }
+          const written = await plugins.Filesystem.writeFile({
+            path: cachePath, data: base64, directory: "CACHE", recursive: true });
+          await plugins.Share.share({ title: "HabitForge progress", files: [written.uri],
+            dialogTitle: "Share your progress card" });
+          toast("Progress card shared. The temporary copy stays in the app cache until the next export.");
+        } catch {
+          try { await plugins.Filesystem.deleteFile({ path: cachePath, directory: "CACHE" }); }
+          catch { /* cache is OS-reclaimable */ }
+          toast("Sharing was cancelled or could not be completed. The temporary copy was removed.");
+        }
+        return;
+      }
+      const file = new File([blob], name, { type: "image/png" });
+      if (navigator.canShare && navigator.canShare({ files: [file] })) {
+        try { await navigator.share({ files: [file], title: "HabitForge progress" }); return; }
+        catch (err) {
+          if (err && err.name === "AbortError") { toast("Sharing cancelled. Nothing was sent."); return; }
+          /* fall through to download */
+        }
+      }
+      const url = URL.createObjectURL(blob);
+      const a = h("a", { href: url, download: name });
+      document.body.append(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 4000);
+      toast("Progress card downloaded as a PNG image.");
+    } finally { busyOps--; }
+  }
+  function openProgressCard() {
+    const canvas = drawProgressCard();
+    canvas.className = "progress-card-img";
+    canvas.setAttribute("role", "img");
+    canvas.setAttribute("aria-label", "Progress card preview: " +
+      Core.progressCardData(state).lines.join(". "));
+    const body = h("div", {},
+      h("p", { class: "meta" }, "Preview — totals and your longest streak only, no notes. Nothing leaves this device until you share or download it."),
+      canvas);
+    openModal("Your progress card", body, [
+      btn("Back", "ghost-btn", () => closeModal()),
+      btn("Share or download PNG", "primary-btn", () => shareProgressCard(canvas))
+    ]);
+  }
+
   function advancedInsightsCard() {
     const card = h("section", { class: "card pro-card", style: "margin-top:14px", "aria-label": "Advanced insights" },
       h("h2", { class: "section", style: "margin-top:0" }, "Advanced insights ",
@@ -848,7 +1002,7 @@
         h("h2", { class: "section", style: "margin-top:0" }, "Free — included for everyone"), featureList("free")),
       h("section", { class: "card pro-card", "aria-label": "Pro adds" },
         h("h2", { class: "section", style: "margin-top:0" }, "Pro — adds on top"), featureList("pro"),
-        h("p", { class: "meta" }, "Pro also supports continued HabitForge development by A.R.J. Further Pro extras may be added in future releases; they are not promised features of a key bought today."))));
+        h("p", { class: "meta" }, "Pro also supports continued HabitForge development. © A.R.J. Further Pro extras may be added in future releases; they are not promised features of a key bought today."))));
 
     // License activation: honest local-only validation.
     const keyInput = h("input", {
@@ -1079,20 +1233,23 @@
           if (await download(`habitforge-checkins-${Core.todayKey()}.csv`, Core.exportCsv(state), "text/csv"))
             toast("CSV exported.");
         })));
-    const file = h("input", { type: "file", accept: ".json,application/json", "aria-label": "Import JSON backup", style: "margin-top:14px;max-width:100%" });
+    const file = h("input", { type: "file", accept: ".json,.csv,application/json,text/csv", "aria-label": "Import JSON backup or CSV file", style: "margin-top:14px;max-width:100%" });
     file.addEventListener("change", async () => {
       const f = file.files && file.files[0];
       if (!f) return;
       busyOps++;
       try {
-        if (f.size > Core.LIMITS.importBytes) throw new Error("The backup file is too large (20 MB limit).");
-        const imported = Core.parseImport(await f.text());
-        openImportPreview(imported);
+        if (f.size > Core.LIMITS.importBytes) throw new Error("The file is too large (20 MB limit).");
+        const text = await f.text();
+        const isCsv = /\.csv$/i.test(f.name) || !/^\s*[{[]/.test(text);
+        if (isCsv) openCsvImportPreview(Core.parseCsvImport(text, state));
+        else openImportPreview(Core.parseImport(text));
       } catch (err) { toast(err.message || "Import failed."); }
       busyOps--;
       file.value = "";
     });
-    data.append(h("label", { style: "margin-top:8px" }, h("span", {}, "Import a JSON backup (preview first: merge or replace)"), file));
+    data.append(h("label", { style: "margin-top:8px" }, h("span", {}, "Import a JSON backup or CSV file (preview first, duplicates shown)"), file));
+    data.append(h("p", { class: "meta" }, "CSV needs a header row: habit, category, date, status, value, unit, note. The preview shows new and existing habits, duplicates, and conflicts before anything changes; you choose whether existing check-ins or the CSV win conflicts."));
     let hasPreImport = false;
     try { hasPreImport = !!localStorage.getItem(PRE_IMPORT_KEY); } catch { /* ignore */ }
     if (hasPreImport) data.append(h("div", { class: "card-actions" },
@@ -1111,9 +1268,22 @@
         save(true); render(); toast("All data deleted.", undoTo(before, "Your data was restored."));
       }, true, { confirm: "Delete everything", cancel: "Keep my data" }))));
     root.append(data);
+    const widgetCard = h("section", { class: "card", style: "margin-top:14px", "aria-label": "Home-screen widget" },
+      h("h2", { class: "section", style: "margin-top:0" }, "Home-screen widget (Android)"),
+      h("p", { class: "meta" }, isNative()
+        ? "Long-press your home screen, choose Widgets, and add HabitForge. It shows up to four habits due today with their streaks; tap ✓ to check in without opening the app — the check-in is queued on the phone and applied the next time HabitForge opens. Tap the habit name to open HabitForge. Tap ✓ again before opening the app to cancel a queued check-in."
+        : "On Android, long-press the home screen, choose Widgets, and add HabitForge: up to four habits due today, one-tap ✓ check-in queued on the phone and applied when HabitForge next opens. The widget is part of the Android app; it is not available on Windows."),
+      h("div", { class: "card-actions" },
+        btn("Create progress card", "ghost-btn", () => openProgressCard()),
+        isNative() ? btn("Refresh widget now", "gold-btn", async () => {
+          const ok = await syncWidgetSnapshot(true);
+          toast(ok ? "Widget refreshed with today's habits."
+            : "The widget could not be refreshed in this Android build. Update HabitForge, then try again.");
+        }) : null));
+    root.append(widgetCard);
     const about = h("section", { class: "card", style: "margin-top:14px" },
       h("h2", { class: "section", style: "margin-top:0" }, "About"),
-      h("p", { class: "meta" }, "HabitForge 1.1.4 · FORGE · Copyright (c) A.R.J. All rights reserved. Installable on Android and Windows; works fully offline after installation."),
+      h("p", { class: "meta" }, "HabitForge 1.2.2 · FORGE · Copyright (c) A.R.J. All rights reserved. Installable on Android and Windows; works fully offline after installation."),
       h("p", { class: "meta" }, "Project page: ",
         h("a", { href: REPO_URL, target: "_blank", rel: "noopener noreferrer" }, REPO_URL)));
     // Install must be reachable on phones too, where the rail button is hidden.
@@ -1231,10 +1401,11 @@
 
   function openHabitEditor(habit) {
     const isNew = !habit;
-    const draft = habit ? { ...habit, weekdays: [...habit.weekdays] } : {
+    const draft = habit ? { ...habit, weekdays: [...habit.weekdays],
+      reminderTimes: [...(habit.reminderTimes || (habit.reminderTime ? [habit.reminderTime] : []))] } : {
       name: "", type: "binary", schedule: "daily", weekdays: [1, 2, 3, 4, 5], category: "Health",
       target: 1, unit: "", weeklyTarget: 3, intervalDays: 2, graceDays: 1, cue: "",
-      reminderTime: "", startDate: Core.todayKey()
+      reminderTime: "", reminderTimes: [], cueAfterHabitId: "", startDate: Core.todayKey()
     };
     let dirty = false;
     const mark = () => { dirty = true; };
@@ -1253,7 +1424,14 @@
     const grace = selectEl(Array.from({ length: Core.LIMITS.graceMax + 1 }, (_, n) =>
       [String(n), n === 0 ? "0 — strict" : `${n} grace day${n === 1 ? "" : "s"}`]), String(draft.graceDays));
     const cue = h("input", { value: draft.cue, maxlength: "160", placeholder: "After lunch, after waking up…", oninput: mark });
-    const reminder = h("input", { type: "time", value: draft.reminderTime, oninput: mark });
+    const reminderInputs = [0, 1, 2, 3].map((i) =>
+      h("input", { type: "time", value: draft.reminderTimes[i] || "", oninput: mark,
+        "aria-label": i === 0 ? "Reminder time" : `Extra reminder time ${i + 1}` }));
+    const chain = selectEl([["", "Not chained"],
+      ...state.habits.filter((x) => (!habit || x.id !== habit.id) &&
+        (!x.archived || x.id === draft.cueAfterHabitId)).map((x) => [x.id, `After: ${x.name}`])],
+      draft.cueAfterHabitId || "");
+    chain.addEventListener("change", mark);
     const start = h("input", { type: "date", value: draft.startDate, oninput: mark });
     [type, schedule, grace].forEach((el) => el.addEventListener("change", mark));
     const dayNames = ["Su", "Mo", "Tu", "We", "Th", "Fr", "Sa"];
@@ -1274,13 +1452,19 @@
     const intervalField = field("Repeat every (days)", interval);
     const weekdayField = h("label", { class: "full" }, h("span", {}, "Which days?"), weekdayRow);
     const more = h("details", { class: "more-options full" },
-      h("summary", {}, "More options: cue, reminder, grace days, start date"),
+      h("summary", {}, "More options: cue, reminders, cue chain, grace days, start date"),
       h("div", { class: "form-grid", style: "margin-top:14px" },
         field("Cue — when will you do it? (optional)", cue, true),
-        field("Reminder time (optional)", reminder),
+        field("Chain after another habit (optional)", chain, true),
+        field("Reminder time (optional)", reminderInputs[0]),
+        field("Extra reminder 2 (optional)", reminderInputs[1]),
+        field("Extra reminder 3 (optional)", reminderInputs[2]),
+        field("Extra reminder 4 (optional)", reminderInputs[3]),
         field("Grace days — misses forgiven before the streak breaks", grace),
-        field("Start date", start)));
-    if (habit && (habit.cue || habit.reminderTime || habit.graceDays !== 1)) more.open = true;
+        field("Start date", start),
+        h("p", { class: "field-hint full" }, "Up to four reminders a day, each with its own snooze/dismiss. A chained habit appears under “Next in your chain” on Today as soon as the habit before it is done.")));
+    if (habit && (habit.cue || habit.reminderTime || habit.cueAfterHabitId ||
+        (habit.reminderTimes && habit.reminderTimes.length > 1) || habit.graceDays !== 1)) more.open = true;
     const TYPE_HINTS = {
       binary: "Yes / no: tap the circle on Today when it is done.",
       count: "Count: enter a number each day, for example 8000 steps. Reaching the target completes the day.",
@@ -1331,7 +1515,9 @@
         id: habit ? habit.id : Core.uid("h"), name: name.value, type: type.value, schedule: schedule.value,
         weekdays: [...selectedDays], category: category.value, target: Number(Core.normalizeDigits(target.value)), unit: unit.value,
         weeklyTarget: Number(weekly.value), intervalDays: Number(interval.value), graceDays: Number(grace.value),
-        cue: cue.value, reminderTime: reminder.value, startDate: start.value,
+        cue: cue.value, reminderTimes: reminderInputs.map((el) => el.value).filter(Boolean),
+        cueAfterHabitId: chain.value, startDate: start.value,
+        anchorDate: habit && start.value === habit.startDate ? (habit.anchorDate || habit.startDate) : start.value,
         archived: habit ? habit.archived : false,
         createdAt: habit ? habit.createdAt : Date.now(),
         sortOrder: habit ? habit.sortOrder : state.habits.length
@@ -1496,6 +1682,68 @@
     ]);
   }
 
+  function openCsvImportPreview(parsed) {
+    const pv = parsed.preview;
+    const apply = (conflict) => {
+      if (newerVersionBlocked) {
+        toast("Import is paused: your stored data was written by a newer HabitForge version. Update HabitForge to open it, or dismiss the data-safety warning first.");
+        return;
+      }
+      flushPendingExternal(true);
+      const before = snapshotState();
+      let previousSnapshot = null;
+      try { previousSnapshot = localStorage.getItem(PRE_IMPORT_KEY); } catch { /* ignore */ }
+      try {
+        localStorage.setItem(PRE_IMPORT_KEY, JSON.stringify(Core.exportState(state)));
+      } catch {
+        if (state.habits.length || Object.keys(state.checkins).length ||
+            state.goals.length || Object.keys(state.dailyNotes).length) {
+          toast("A pre-import snapshot could not be saved (storage full), so nothing was changed. Export a backup first, then import again.");
+          return;
+        }
+      }
+      const result = Core.applyCsvImport(state, parsed, { conflict });
+      state = result.state; state.settings.onboarded = true; detailHabitId = null;
+      if (!save(true)) {
+        state = Core.normalizeState(before, { keepFutureDailyNotes: true });
+        try {
+          if (previousSnapshot) localStorage.setItem(PRE_IMPORT_KEY, previousSnapshot);
+          else localStorage.removeItem(PRE_IMPORT_KEY);
+        } catch { /* keep the snapshot that exists */ }
+        save(true); render();
+        toast("Storage is full, so the CSV import was rolled back. Your data is unchanged.");
+        return;
+      }
+      forceCloseModal(); render();
+      toast(`CSV imported: ${result.applied} check-in(s) and ${result.notesApplied} daily note(s) applied` +
+        (result.created ? `, ${result.created} new habit(s) created` : "") +
+        (result.skippedDuplicates ? `, ${result.skippedDuplicates} duplicate(s) skipped` : "") +
+        (result.skippedConflicts ? `, ${result.skippedConflicts} conflict(s) kept as they were` : "") +
+        (result.skippedOverLimit || result.droppedByCaps
+          ? `, ${result.skippedOverLimit + result.droppedByCaps} record(s) skipped at a limit` : "") + ".",
+        undoTo(before, "CSV import undone. Your previous data was restored."));
+    };
+    const lines = [
+      `${pv.rows} data row(s): ${pv.checkins} check-in(s) and ${pv.dailyNotes} daily note(s)` +
+        (pv.earliest ? ` from ${pv.earliest} to ${pv.latest}` : "") + ".",
+      pv.newHabits.length ? `New habits to create: ${pv.newHabits.join(", ")}.` : "No new habits.",
+      pv.existingHabits.length ? `Matched to your existing habits by name: ${pv.existingHabits.join(", ")}.` : "",
+      `Duplicates: ${pv.duplicatesInFile} repeated inside the file, ${pv.duplicatesExisting + pv.noteDuplicates} already in your data — duplicates are skipped, never doubled.`,
+      `Conflicts: ${pv.conflictsInFile} inside the file (last row wins), ${pv.conflictsExisting + pv.noteConflicts} against your current data — choose below which side wins.`,
+      pv.invalidCount ? `Invalid rows skipped: ${pv.invalidCount}` +
+        (pv.invalid.length ? ` (for example line ${pv.invalid[0].line}: ${pv.invalid[0].reason})` : "") + "." : "",
+      pv.habitsOverLimit ? `Warning: ${pv.habitsOverLimit} new habit(s) exceed the ${Core.LIMITS.habits}-habit limit and their check-ins will be skipped.` : "",
+      (pv.checkinsOverCap || pv.dailyNotesOverCap) ? `Warning: ${pv.checkinsOverCap || 0} oldest check-in(s) and ${pv.dailyNotesOverCap || 0} oldest daily note(s) exceed the per-habit/daily-note limit (${Core.LIMITS.checkinsPerHabit}) and will not be kept.` : "",
+      "A snapshot of your current data is saved on this device first; you can undo from the message after importing, or later in Settings."
+    ].filter(Boolean);
+    openModal("Import CSV — preview", h("div", {},
+      lines.map((line) => h("p", { class: "meta" }, line))), [
+      btn("Cancel", "ghost-btn", () => closeModal()),
+      btn("Import — CSV wins conflicts", "danger-btn", () => apply("csv")),
+      btn("Import — keep mine on conflicts", "primary-btn", () => apply("keep"))
+    ]);
+  }
+
   function dayEditorBody(key) {
     const due = state.habits.filter((x) => !x.archived && Core.isScheduled(x, key));
     const body = h("div", {});
@@ -1562,42 +1810,48 @@
       const main = $("#main");
       main.insertBefore(reminderBarEl, $("#view"));
     }
-    const due = state.settings.notifications ? Core.remindersDue(state, new Date(), fired) : [];
+    const due = state.settings.notifications ? Core.reminderOccurrencesDue(state, new Date(), fired) : [];
     // Rebuilding identical cards every 30s timer tick destroys the
     // focused Done/Snooze/Dismiss button; only rebuild on real change.
-    const sig = due.map((habit) => [habit.id, habit.name, habit.reminderTime, habit.cue,
-      (fired[habit.id] && fired[habit.id].snoozes) || 0].join("|")).join(";");
+    // Each reminder time is its own occurrence with its own
+    // snooze/dismiss, keyed "habitId@HH:MM" in the fired store.
+    const sig = due.map(({ habit, time, key }) => [key, habit.name, habit.cue,
+      (fired[key] && fired[key].snoozes) || 0].join("|")).join(";");
     if (sig === reminderSig) return;
     reminderSig = sig;
-    reminderBarEl.replaceChildren(...due.map((habit) => {
-      const f = fired[habit.id] && typeof fired[habit.id] === "object" ? fired[habit.id] : {};
+    reminderBarEl.replaceChildren(...due.map(({ habit, time, key }) => {
+      const f = fired[key] && typeof fired[key] === "object" ? fired[key] : {};
+      const after = habit.cueAfterHabitId &&
+        state.habits.find((x) => x.id === habit.cueAfterHabitId);
       return h("section", { class: "card reminder-card", role: "alert" },
         h("div", { style: "flex:1;min-width:0" },
           h("strong", {}, `Reminder: ${habit.name}`),
-          h("p", { class: "meta" }, `${habit.reminderTime}${habit.cue ? " · " + habit.cue : ""} · due and not done yet.`)),
+          h("p", { class: "meta" }, `${time}${habit.cue ? " · " + habit.cue : ""}${after ? " · After: " + after.name : ""} · due and not done yet.`)),
         h("div", { class: "card-actions", style: "margin-top:0" },
           btn("Done", "gold-btn", () => toggleDone(habit)),
           btn("Snooze 1 hour", "ghost-btn", () => {
-            const cur = fired[habit.id] && typeof fired[habit.id] === "object" ? fired[habit.id] : { date: Core.todayKey(), snoozes: 0 };
-            if ((cur.snoozes || 0) >= 3) { toast("Snooze limit reached for today (3). Dismiss it or mark the habit done/rest."); return; }
-            fired[habit.id] = { ...cur, date: Core.todayKey(), snoozes: (cur.snoozes || 0) + 1, until: Date.now() + 3600000 };
+            const cur = fired[key] && typeof fired[key] === "object" ? fired[key] : { date: Core.todayKey(), snoozes: 0 };
+            if ((cur.snoozes || 0) >= 3) { toast("Snooze limit reached for this reminder today (3). Dismiss it or mark the habit done/rest."); return; }
+            fired[key] = { ...cur, date: Core.todayKey(), snoozes: (cur.snoozes || 0) + 1, until: Date.now() + 3600000, notified: false };
             persistFired(); render();
-            toast(`Snoozed until ${new Date(fired[habit.id].until).toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit" })}.`);
+            toast(`Snoozed until ${new Date(fired[key].until).toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit" })}.`);
           }),
           btn("Dismiss today", "ghost-btn", () => {
-            fired[habit.id] = { ...(f || {}), date: Core.todayKey(), dismissed: true };
+            fired[key] = { ...(f || {}), date: Core.todayKey(), dismissed: true };
             persistFired(); render();
           })));
     }));
   }
   function checkReminders() {
     if (!state.settings.notifications) { renderReminderBar(); return; }
-    for (const habit of Core.remindersDue(state, new Date(), fired)) {
-      const cur = fired[habit.id] && typeof fired[habit.id] === "object" ? fired[habit.id] : {};
-      if (cur.notified) continue; // banner shows; do not re-notify after restart/snooze
-      fired[habit.id] = { ...cur, date: Core.todayKey(), notified: true };
+    for (const { habit, time, key } of Core.reminderOccurrencesDue(state, new Date(), fired)) {
+      const cur = fired[key] && typeof fired[key] === "object" ? fired[key] : {};
+      if (cur.notified) continue; // already notified for this occurrence; snooze clears this so expiry re-notifies once
+      fired[key] = { ...cur, date: Core.todayKey(), notified: true };
       persistFired();
-      const text = `${habit.name} is due${habit.cue ? " — " + habit.cue : ""}.`;
+      const after = habit.cueAfterHabitId &&
+        state.habits.find((x) => x.id === habit.cueAfterHabitId);
+      const text = `${habit.name} is due${habit.cue ? " — " + habit.cue : ""}${after ? " — after " + after.name : ""}.`;
       const desktop = desktopNotifications();
       if (desktop && !nativeNotifications()) {
         // Bridge resolves false when the OS cannot show the toast.
@@ -1607,7 +1861,7 @@
             .catch(() => toast(text));
         } catch { toast(text); }
       } else if ("Notification" in window && Notification.permission === "granted" && !nativeNotifications()) {
-        try { new Notification("HabitForge reminder", { body: text, icon: "icon-192.png", tag: "habit-" + habit.id }); }
+        try { new Notification("HabitForge reminder", { body: text, icon: "icon-192.png", tag: "habit-" + key }); }
         catch { toast(text); }
       }
     }
@@ -1652,8 +1906,11 @@
         const candidates = [];
         const today = Core.todayKey();
         for (const habit of state.habits) {
-          if (habit.archived || !habit.reminderTime) continue;
-          const [hh, mm] = habit.reminderTime.split(":").map(Number);
+          const times = habit.reminderTimes && habit.reminderTimes.length
+            ? habit.reminderTimes : (habit.reminderTime ? [habit.reminderTime] : []);
+          if (habit.archived || !times.length) continue;
+          for (const reminderTime of times) {
+          const [hh, mm] = reminderTime.split(":").map(Number);
           for (let d = 0; d < 14; d++) {
             const key = Core.addDays(today, d);
             if (!Core.isScheduled(habit, key)) continue;
@@ -1666,9 +1923,12 @@
             const [y, mo, da] = key.split("-").map(Number);
             const at = new Date(y, mo - 1, da, hh, mm); // local wall-clock, DST handled by OS
             if (at.getTime() <= Date.now()) continue;
+            const after = habit.cueAfterHabitId &&
+              state.habits.find((x) => x.id === habit.cueAfterHabitId);
             candidates.push({ title: "HabitForge reminder",
-              body: `${habit.name} is due${habit.cue ? " — " + habit.cue : ""}.`,
+              body: `${habit.name} is due${habit.cue ? " — " + habit.cue : ""}${after ? " — after " + after.name : ""}.`,
               schedule: { at, allowWhileIdle: true } });
+          }
           }
         }
         // Cap at the 60 nearest occurrences across all habits (not the
@@ -1694,6 +1954,55 @@
         }
       }
     }, 600);
+  }
+  /* ---------- Home-screen widget (Android native provider) ----------
+     The widget shows Core.widgetSnapshot and queues one-tap check-ins
+     in native storage; applying the queue here is idempotent, never
+     overwrites rest/skip, and only clears queue entries after the
+     applied state is safely saved. */
+  function widgetPlugin() {
+    try {
+      const cap = window.Capacitor;
+      return cap && cap.Plugins && cap.Plugins.HabitWidget ? cap.Plugins.HabitWidget : null;
+    } catch { return null; }
+  }
+  async function syncWidgetSnapshot(immediate = false) {
+    const plugin = widgetPlugin();
+    if (!plugin) return false;
+    const write = async () => {
+      widgetTimer = null;
+      try {
+        await plugin.setSnapshot({ snapshot: JSON.stringify(Core.widgetSnapshot(state)) });
+        return true;
+      } catch { return false; }
+    };
+    if (immediate) { if (widgetTimer) clearTimeout(widgetTimer); return write(); }
+    if (widgetTimer) clearTimeout(widgetTimer);
+    widgetTimer = setTimeout(write, 400);
+    return true;
+  }
+  async function applyWidgetQueue() {
+    const plugin = widgetPlugin();
+    if (!plugin || widgetSyncBusy) return;
+    if (recoveredCorrupt && (!corruptPreserved || newerVersionBlocked)) return;
+    widgetSyncBusy = true;
+    try {
+      const result = await plugin.getPending();
+      const pending = result && Array.isArray(result.pending) ? result.pending : [];
+      if (pending.length) {
+        flushPendingExternal(true);
+        const applied = Core.applyWidgetCheckins(state, pending);
+        if (applied.applied) {
+          state = applied.state;
+          if (!save(true)) return; // queue kept; re-applying is idempotent
+          render();
+          toast(`Widget check-in${applied.applied === 1 ? "" : "s"} applied: ${applied.applied} habit${applied.applied === 1 ? "" : "s"} marked done.`);
+        }
+        try { await plugin.clearPending({ keys: applied.consumed }); } catch { /* re-apply is idempotent */ }
+      }
+      await syncWidgetSnapshot(true);
+    } catch { /* widget is progressive; the app works without it */ }
+    finally { widgetSyncBusy = false; }
   }
   let reminderTimer = null;
   let midnightTimer = null;
@@ -1723,6 +2032,7 @@
     clearInterval(reminderTimer); reminderTimer = null;
     clearInterval(midnightTimer); midnightTimer = null;
     if (nativeTimer) clearTimeout(nativeTimer);
+    if (widgetTimer) { clearTimeout(widgetTimer); widgetTimer = null; }
     if (saveTimer) { clearTimeout(saveTimer); save(true); }
     if (toastTimer) clearTimeout(toastTimer);
     if (audioCtx) { audioCtx.close().catch(() => {}); audioCtx = null; }
@@ -1732,10 +2042,11 @@
   // the timers cleanup stopped, or reminders/day-rollover stay dead.
   window.addEventListener("pageshow", () => {
     startTimers(); checkDayRollover(); checkReminders(); scheduleNativeReminders();
+    applyWidgetQueue();
   });
   document.addEventListener("visibilitychange", () => {
     if (document.hidden) { if (saveTimer) save(true); }
-    else { checkDayRollover(); checkReminders(); }
+    else { checkDayRollover(); checkReminders(); applyWidgetQueue(); }
   });
 
   /* Multi-tab: another tab's save must not be silently overwritten by this
@@ -1886,8 +2197,9 @@
   render();
   checkReminders();
   scheduleNativeReminders();
+  applyWidgetQueue();
 
-/* ---- Back law (2026-12-17) by A.R.J ----
+/* ---- Back law (2026-12-17), A.R.J ----
    Internal Back is immediate unless unsaved data or a running operation
    would be lost. Back on the root screen (Android) and closing the desktop
    window ask Stay/Exit first. The Android shell calls __arjBack(); the

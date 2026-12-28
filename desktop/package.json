@@ -1,7 +1,7 @@
 {
   "name": "habitforge-desktop",
-  "version": "1.1.4",
-  "description": "HabitForge for Windows by A.R.J.",
+  "version": "1.2.2",
+  "description": "HabitForge for Windows. © A.R.J.",
   "author": "A.R.J",
   "homepage": "https://github.com/ARJ-CODEX/habitforge",
   "repository": {
@@ -29,22 +29,28 @@
     "files": [
       "main.js",
       "preload.js",
-      "../index.html",
-      "../style.css",
-      "../core.js",
-      "../guide.js",
-      "../app.js",
-      "../manifest.webmanifest",
-      "../icon.svg",
-      "../icon-192.png",
-      "../icon-512.png",
-      "../icon-maskable-512.png",
-      "../apple-touch-icon.png",
-      "../favicon.ico",
-      "../arj-home.webp",
-      "../arj-donate.webp",
-      "../LICENSE",
-      "../GUIDE.md"
+      {
+        "from": "..",
+        "to": ".",
+        "filter": [
+          "index.html",
+          "style.css",
+          "core.js",
+          "guide.js",
+          "app.js",
+          "manifest.webmanifest",
+          "icon.svg",
+          "icon-192.png",
+          "icon-512.png",
+          "icon-maskable-512.png",
+          "apple-touch-icon.png",
+          "favicon.ico",
+          "arj-home.webp",
+          "arj-donate.webp",
+          "LICENSE",
+          "GUIDE.md"
+        ]
+      }
     ],
     "win": {
       "target": [

@@ -58,7 +58,13 @@ function createWindow() {
     if (!isAppUrl(url)) event.preventDefault();
   });
   mainWindow.webContents.setWindowOpenHandler(({ url }) => {
-    if (/^https:\/\//.test(url)) shell.openExternal(url);
+    // Electron normalizes root URLs with a trailing slash, so both
+    // forms of each fixed A.R.J link are allowlisted explicitly.
+    if (["https://github.com/ARJ-CODEX", "https://github.com/ARJ-CODEX/",
+      "https://github.com/ARJ-CODEX/habitforge", "https://github.com/ARJ-CODEX/habitforge/",
+      "https://arj-apps.pages.dev", "https://arj-apps.pages.dev/",
+      "https://arj-donate.pages.dev", "https://arj-donate.pages.dev/"].includes(url))
+      shell.openExternal(url);
     return { action: "deny" };
   });
   mainWindow.webContents.session.setPermissionRequestHandler((_wc, permission, callback) => {

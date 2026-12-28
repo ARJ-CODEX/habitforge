@@ -40,14 +40,16 @@ test("C1/C2/I1/I3/I8/I12 source guards", () => {
   const mobile = JSON.parse(read("mobile/package.json"));
   assert.ok(mobile.dependencies["@capacitor/filesystem"] && mobile.dependencies["@capacitor/share"]);
   const wf = read(".github/workflows/android.yml");
-  assert.match(wf, /patch-android\.mjs/, "INTERNET patch wired in workflow");
+  assert.match(wf, /run: npm run sync/, "workflow uses the sync chain");
+  assert.match(read("mobile/scripts/sync-android.mjs"), /patch-android\.mjs/,
+    "INTERNET patch wired in the sync chain");
   assert.match(wf, /sha256sum \*\.apk > SHA256SUMS/, "CI checksums generated");
   assert.match(wf, /unsigned-test-build/, "CI artifacts honestly named unsigned");
   assert.match(read("mobile/scripts/patch-android.mjs"), /android\\\.permission\\\.INTERNET/, "patch strips INTERNET");
   assert.match(app, /Sample habits removed\. Create your first habit\.", undoTo\(before/, "remove samples undoable");
   assert.match(app, /saving an empty field does not clear the check-in/, "empty value save does not delete");
   assert.match(app, /Check-in cleared\.", undoTo\(before/, "explicit 0 clear is undoable");
-  assert.match(read("sw.js"), /habitforge-v13/, "SW cache bumped");
+  assert.match(read("sw.js"), /habitforge-v16/, "SW cache bumped");
   assert.match(app, /!isNative\(\)/, "SW not registered in native shell");
 });
 

@@ -6,6 +6,31 @@ All notable changes to HabitForge are recorded here. Format follows Keep a Chang
 
 ## [Unreleased]
 
+## [1.2.2] - 2026-12-28
+
+### Fixed
+- CSV import no longer truncates daily notes to 280 characters; daily notes keep their full 500-character limit, so an exported CSV re-imports without losing note text.
+- The Goals view no longer freezes with many goals and habits: each goal metric is computed directly and shared across goals in one render instead of running full statistics per goal.
+- The documented Android build chain (`npm run sync`) now generates the Android project on a fresh clone and always applies the offline patch (no INTERNET permission, backup off, home-screen widget, version stamp); CI uses the same chain.
+
+## [1.2.1] - 2026-12-28
+
+### Fixed
+- CSV import of very large files (200,000 rows) no longer fails when creating a counted habit; the target is computed without spreading every value.
+- Importing CSV history from before an every-N-days habit's start date no longer shifts its scheduled days; the interval anchor is preserved.
+- A snoozed reminder notifies again when the snooze expires instead of only reappearing silently.
+- The CSV import preview now warns before importing when check-ins or daily notes exceed the per-habit limit and the oldest would not be kept.
+- The Android home-screen widget declares a size that fits its four habit rows.
+
+## [1.2.0] - 2026-12-27
+
+### Added
+- Android home-screen widget with one-tap check-in: up to four habits due today with streaks, check-ins queued on the phone and applied (idempotently, never over a rest day) when HabitForge next opens, tap again to cancel a queued check-in, and a stale widget that asks you to open the app instead of checking in the wrong day. Free for everyone.
+- Habit links in Statistics, free for everyone: plain-language patterns between habits over the last 90 finished days with actual day counts, shown only with at least 14 comparable days and a real difference, always labelled a pattern rather than proof of cause.
+- CSV import with preview: header aliases, comma/semicolon/tab and quoted fields, new versus name-matched habits, duplicates inside the file and against current data counted and skipped, conflicts resolved by your choice (keep mine or CSV wins), invalid rows listed with reasons, pre-import snapshot and undo like JSON import.
+- Up to four reminders per habit per day, each with its own snooze/dismiss and Android system scheduling, plus cue chaining: a habit chained after another appears under "Next in your chain" on Today as soon as the first is done. Existing single reminders keep working unchanged.
+- Shareable progress card: a PNG of totals and the longest streak drawn on the device with a preview before sharing or downloading; notes are never included and nothing is sent by the app.
+
 ## [1.1.4] - 2026-12-27
 
 - Removed the standalone author-credit text from the interface; the © A.R.J line under the A.R.J link icons remains. Service worker cache updated.

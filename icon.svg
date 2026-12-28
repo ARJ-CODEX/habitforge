@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
   <title>HabitForge</title>
-  <desc>FORGE icon by A.R.J: a red streak flame with a gold check core rising from a calendar whose day cells form a linked gold chain, on glossy black with a gold frame. Transparent outside the frame.</desc>
+  <desc>FORGE icon, © A.R.J: a red streak flame with a gold check core rising from a calendar whose day cells form a linked gold chain, on glossy black with a gold frame. Transparent outside the frame.</desc>
   <!-- Brand frame: glossy black inside, transparent outside -->
   <rect x="18" y="18" width="476" height="476" rx="108" fill="#0b0b0f" stroke="#d4af37" stroke-width="14"/>
   <!-- Calendar page with red header -->

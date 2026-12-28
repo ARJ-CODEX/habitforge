@@ -116,7 +116,7 @@ try {
   await evalJs(`[...document.querySelectorAll('button')].find(b=>b.textContent==='See Pro and support').click()`);
   await wait(350);
   check("Pro screen shows free plan and complete-free promise", await evalJs(`document.body.textContent.includes('You are on the free plan') && document.body.textContent.includes('complete habit tracker')`));
-  check("Pro cannot be bought yet, placeholders disabled", await evalJs(`document.body.textContent.includes('Pro cannot be bought yet') && [...document.querySelectorAll('button')].filter(b=>b.disabled && b.textContent.includes('not available yet')).length === 3`));
+  check("Pro cannot be bought yet, placeholders disabled", await evalJs(`document.body.textContent.includes('Pro cannot be bought yet') && [...document.querySelectorAll('button')].filter(b=>b.disabled && b.textContent.includes('not available yet')).length === 1`));
   check("no fake payment or wallet on Pro screen", await evalJs(`!/0x[0-9a-fA-F]{40}/.test(document.body.textContent) && document.body.textContent.includes('no payment is taken')`));
   check("local-only validation explained honestly", await evalJs(`document.body.textContent.includes('not copy protection') && document.body.textContent.includes('never stored')`));
   await shot("screenshot-pro.png");

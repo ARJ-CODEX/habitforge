@@ -28,6 +28,13 @@ test("F5 Android patch disables Auto Backup and writes extraction rules", () => 
     fs.writeFileSync(path.join(main, "AndroidManifest.xml"),
       '<manifest><uses-permission android:name="android.permission.INTERNET"/>' +
       '<application android:allowBackup="true" android:label="HabitForge"></application></manifest>');
+    // A generated Capacitor project always has MainActivity; the widget
+    // patch registers its plugin there.
+    const javaDir = path.join(main, "java/com/arj/habitforge");
+    fs.mkdirSync(javaDir, { recursive: true });
+    fs.writeFileSync(path.join(javaDir, "MainActivity.java"),
+      "package com.arj.habitforge;\nimport com.getcapacitor.BridgeActivity;\n" +
+      "public class MainActivity extends BridgeActivity {}\n");
     fs.writeFileSync(path.join(tmp, "android/app/build.gradle"),
       'versionCode 1\nversionName "0.0.1"\n');
     execFileSync(process.execPath, [path.join(tmp, "scripts/patch-android.mjs")], { encoding: "utf8" });
