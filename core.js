@@ -26,29 +26,19 @@
     { name: "Practice a language", type: "duration", schedule: "weekly", weeklyTarget: 4, target: 15, unit: "minutes", category: "Learning", cue: "After breakfast" }
   ]);
 
-  /* ---------- Plans, entitlements, and support configuration ----------
-     Free is the complete habit tracker: every feature that shipped free
-     stays free. Pro only adds extras on top (see FEATURES). Nothing in
-     the free tier is reduced to push an upgrade.
-
-     SUPPORT_CONFIG holds the owner's public payment details. It ships
-     empty on purpose: no checkout, sponsor page, crypto provider, or
-     wallet address is configured yet, so the app must not invent one or
-     pretend a payment can be taken. When A.R.J supplies real public
-     details, fill these fields in; the UI enables itself from here. */
+  /* ---------- Features and support configuration ----------
+     HabitForge is completely free: every feature is included for
+     everyone, with no plan, license key, checkout, or feature lock.
+     SUPPORT_CONFIG only carries optional voluntary-support details;
+     it ships empty and the app must not invent a payment address. */
   const SUPPORT_CONFIG = Object.freeze({
-    checkoutUrl: "",          // Pro checkout page (not configured yet)
-    sponsorUrl: "",           // Sponsor page (not configured yet)
-    crypto: Object.freeze({
-      enabled: false,         // Crypto payment gateway (not configured yet)
-      provider: "",
-      wallets: Object.freeze([]) // [{ currency, network, address }] once supplied
-    })
+    sponsorUrl: "",
+    crypto: Object.freeze({ enabled: false, provider: "", wallets: Object.freeze([]) })
   });
   const FEATURES = Object.freeze([
     { id: "habitTracking", tier: "free", label: "Habits, schedules, targets, categories, and archiving" },
     { id: "streaks", tier: "free", label: "Streaks with grace and rest days, habit strength, and milestones" },
-    { id: "calendar", tier: "free", label: "Calendar review/correction and 26-week heatmaps" },
+    { id: "calendar", tier: "free", label: "Calendar review/correction and 52-week heatmaps" },
     { id: "statistics", tier: "free", label: "Statistics: 7/30/90-day rates, weekday patterns, totals" },
     { id: "goals", tier: "free", label: "Goals for streaks, totals, and 30-day completion rate" },
     { id: "reminders", tier: "free", label: "Up to 4 reminders per habit, plus cue chaining (after another habit)" },
@@ -56,85 +46,19 @@
     { id: "homeWidget", tier: "free", label: "Android home-screen widget with one-tap check-in" },
     { id: "habitLinks", tier: "free", label: "Plain-language links between habits (which habits move together)" },
     { id: "progressCard", tier: "free", label: "Shareable progress card made on this device" },
-    { id: "advancedInsights", tier: "pro", label: "Advanced insights across all habits (best weekday, consistency, average strength)" },
-    { id: "extendedHeatmap", tier: "pro", label: "Extended 52-week heatmap on each habit" }
+    { id: "advancedInsights", tier: "free", label: "Advanced insights across all habits (best weekday, consistency, average strength)" },
+    { id: "extendedHeatmap", tier: "free", label: "Extended 52-week heatmap on each habit" }
   ]);
+  /* Compatibility field for state written by older versions. It no
+     longer represents a plan or lock and is always normalized free. */
   const freePro = () => ({ plan: "free", source: "", keyLast4: "", fingerprint: "", activatedAt: 0 });
-
-  /* License keys are validated locally only: format plus a checksum,
-     checked on this device with no server, account, or network. That is
-     an honest convenience gate for keys A.R.J issues, not copy
-     protection; anyone who edits local storage can change the plan, and
-     the app says so instead of pretending otherwise.
-     Format: HF-PRO-XXXX-XXXX-XXXX-CCCC (C = checksum of the 12 X chars). */
-  const KEY_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"; // no I, O, 0, 1
-  function fnv1a(text, seed) {
-    let hash = seed >>> 0;
-    for (let i = 0; i < text.length; i++) {
-      hash ^= text.charCodeAt(i);
-      hash = Math.imul(hash, 0x01000193) >>> 0;
-    }
-    return hash >>> 0;
-  }
-  function licenseChecksum(payload) {
-    let hash = fnv1a("HabitForge-Pro-v1:" + payload, 0x811c9dc5);
-    let out = "";
-    for (let i = 0; i < 4; i++) {
-      out += KEY_ALPHABET[hash % KEY_ALPHABET.length];
-      hash = fnv1a(out + payload, hash ^ 0x9e3779b9);
-    }
-    return out;
-  }
-  function normalizeLicenseKey(raw) {
-    if (typeof raw !== "string") return "";
-    return raw.toUpperCase().replace(/[\s-]+/g, "");
-  }
-  function validateLicenseKey(raw) {
-    const compact = normalizeLicenseKey(raw);
-    if (!compact) return { ok: false, reason: "empty", message: "Enter a license key first." };
-    const match = /^HFPRO([A-HJ-NP-Z2-9]{12})([A-HJ-NP-Z2-9]{4})$/.exec(compact);
-    if (!match) return { ok: false, reason: "format", message: "That key does not match the HabitForge format HF-PRO-XXXX-XXXX-XXXX-XXXX. Check for typing mistakes and try again." };
-    if (licenseChecksum(match[1]) !== match[2])
-      return { ok: false, reason: "checksum", message: "That key failed its checksum, so it is not a valid HabitForge Pro key. Check each character and try again." };
-    const groups = compact.slice(5).match(/.{4}/g);
-    return { ok: true, reason: "", message: "", normalized: "HF-PRO-" + groups.join("-"), keyLast4: match[2] };
-  }
-  /* Only a fingerprint and the last group are stored, never the full key,
-     so a shared backup or screenshot cannot leak the key itself. */
-  function licenseFingerprint(normalized) {
-    const a = fnv1a("HabitForge-key:" + normalized, 0x811c9dc5);
-    const b = fnv1a(normalized + ":HabitForge-key", 0x01000193);
-    return a.toString(16).padStart(8, "0") + b.toString(16).padStart(8, "0");
-  }
-  function normalizePro(raw) {
-    if (!raw || typeof raw !== "object" || Array.isArray(raw) || raw.plan !== "pro") return freePro();
-    if (typeof raw.fingerprint !== "string" || !/^[0-9a-f]{16}$/.test(raw.fingerprint)) return freePro();
-    if (typeof raw.keyLast4 !== "string" || !/^[A-HJ-NP-Z2-9]{4}$/.test(raw.keyLast4)) return freePro();
-    return {
-      plan: "pro", source: "license-key", keyLast4: raw.keyLast4,
-      fingerprint: raw.fingerprint,
-      activatedAt: int(raw.activatedAt, 0, 4102444800000, 0)
-    };
-  }
-  function activateLicense(rawKey, now = Date.now()) {
-    const result = validateLicenseKey(rawKey);
-    if (!result.ok) return { ok: false, reason: result.reason, message: result.message, pro: null };
-    return {
-      ok: true, reason: "", message: "HabitForge Pro is active on this device.",
-      pro: {
-        plan: "pro", source: "license-key", keyLast4: result.keyLast4,
-        fingerprint: licenseFingerprint(result.normalized),
-        activatedAt: int(now, 0, 4102444800000, Date.now())
-      }
-    };
-  }
-  function entitlements(state) {
-    const pro = normalizePro(state && state.pro);
+  const normalizePro = () => freePro();
+  function entitlements() {
     const features = {};
-    for (const f of FEATURES) features[f.id] = f.tier === "free" || pro.plan === "pro";
-    return { plan: pro.plan, pro, features };
+    for (const f of FEATURES) features[f.id] = true;
+    return { plan: "free", pro: freePro(), features };
   }
-  const hasFeature = (state, featureId) => entitlements(state).features[featureId] === true;
+  const hasFeature = (state, featureId) => FEATURES.some((f) => f.id === featureId);
 
   /* ---------- Civil-date math (timezone-safe: keys are local calendar dates) ---------- */
   const pad = (n) => String(n).padStart(2, "0");
@@ -745,7 +669,7 @@
     return { due: due.length, done, rest, satisfied, counted, ratio: counted ? done / counted : 1 };
   }
 
-  /* Pro extra: cross-habit insights. Pure and derived only from data the
+  /* Cross-habit insights, free for everyone. Pure and derived only from data the
      free tier already shows per habit; nothing free is withheld here. */
   function advancedInsights(state, today = todayKey()) {
     const active = (state.habits || []).filter((h) => !h.archived);
@@ -831,7 +755,7 @@
   }
   function exportState(state) {
     const clean = normalizeState(state, { keepFutureDailyNotes: true });
-    // Backups never carry the Pro license, so a shared backup cannot
+    // Backups carry no plan or license state, so a shared backup cannot
     // transfer it. Re-enter the key after restoring on a new device.
     clean.pro = freePro();
     clean.checkins = compactCheckins(clean.checkins);
@@ -854,7 +778,7 @@
     const state = normalizeState(data, { dropDanglingGoals: true,
       keepFutureDailyNotes: !!options.keepFutureDailyNotes });
     if (!state.habits.length && !options.allowEmpty) throw new Error("No valid habits were found in the backup.");
-    state.pro = freePro(); // a backup can never import someone else's license
+    state.pro = freePro(); // a backup can never import plan or license state
     /* Informational only (non-enumerable, never serialized): records that
        were invalid or over a limit, so the preview can warn instead of
        truncating a restore silently. */
@@ -889,7 +813,7 @@
   /* Merge a backup into current data instead of replacing it: existing habit
      settings and goals are kept, new habits/goals are added, and for the
      same habit+day the entry with the newer updatedAt wins. Settings and
-     the Pro license always stay with the current device. */
+     local compatibility state always stays normalized free. */
   function mergeStates(current, imported) {
     const cur = normalizeState(current, { keepFutureDailyNotes: true }), imp = normalizeState(imported);
     const habitIds = new Set(cur.habits.map((h) => h.id));
@@ -956,7 +880,7 @@
      shared. A deletion on either side stays deleted when the other side
      left that record untouched (the old union merge resurrected it);
      a record edited on one side and deleted on the other survives with
-     the edit, so nothing is silently lost. Local settings/Pro win. */
+     the edit, so nothing is silently lost. Local settings win. */
   function mergeExternal(baseline, current, external) {
     const keep = { keepFutureDailyNotes: true };
     const base = normalizeState(baseline, keep), cur = normalizeState(current, keep), ext = normalizeState(external, keep);
@@ -1545,7 +1469,7 @@
     uid, normalizeDigits, normalizeHabit, normalizeState, defaultState,
     isScheduled, isDone, progress, streakInfo, strength, stats, heatmap, weekProgress, TEMPLATES,
     goalProgress, dueToday, todaySummary, exportState, parseImport, exportCsv, parseCsvImport, applyCsvImport, habitLinks, widgetSnapshot, applyWidgetCheckins, chainDue, progressCardData, remindersDue, reminderOccurrencesDue, importSummary, mergeStates, mergeExternal, undoSnapshot, serializeState, deserializeState, compactCheckins,
-    SUPPORT_CONFIG, FEATURES, freePro, normalizePro, validateLicenseKey, activateLicense,
+    SUPPORT_CONFIG, FEATURES, freePro, normalizePro,
     entitlements, hasFeature, advancedInsights
   };
 });

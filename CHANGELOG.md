@@ -6,6 +6,11 @@ All notable changes to HabitForge are recorded here. Format follows Keep a Chang
 
 ## [Unreleased]
 
+## [1.2.3] - 2026-12-29
+
+### Changed
+- HabitForge is now completely free for everyone: the Pro plan, license-key activation, checkout placeholder, and every feature lock were removed. Advanced cross-habit insights and the 52-week heatmap are included for all users, and the former Pro screen is now a Support screen. Existing habits and history are unchanged.
+
 ## [1.2.2] - 2026-12-28
 
 ### Fixed

@@ -3,7 +3,7 @@
    nav, stacked above the nav items, despite the menu-only claim.
    Law: no footer bar in any state, no reserved footer strip, exactly
    one icon set visible per state -- desktop side-menu footer, or the
-   Pro support panel on phones (reachable from the bottom nav).
+   Support panel on phones (reachable from the bottom nav).
    Copyright (c) A.R.J. All rights reserved. */
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -45,12 +45,12 @@ test("panel set is phone-only, so desktop never shows two sets", () => {
   assert.match(phone, /\.arj-panel\{display:block/);
 });
 
-test("phone set lives in the Pro support panel, cloned from the rail set", () => {
+test("phone set lives in the Support panel, cloned from the rail set", () => {
   assert.match(app, /function arjPanelLinks\(\)/);
   assert.match(app, /querySelector\("#rail \.arj-links"\)/);
   assert.match(app, /cloneNode\(true\)/);
-  const pro = app.slice(app.indexOf("function renderPro"), app.indexOf("function renderGuide"));
-  assert.match(pro, /arjPanelLinks\(\)/);
-  assert.match(pro, /support\.append\(panelLinks\)/);
+  const supportPanel = app.slice(app.indexOf("function renderSupport"), app.indexOf("function renderGuide"));
+  assert.match(supportPanel, /arjPanelLinks\(\)/);
+  assert.match(supportPanel, /support\.append\(panelLinks\)/);
   assert.doesNotMatch(app + read("guide.js") + read("GUIDE.md"), /menu or footer/);
 });

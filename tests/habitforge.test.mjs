@@ -313,90 +313,48 @@ test("brand, language, guide, and no-HTML-injection rules", () => {
   assert.match(read("guide.js"), /Install HabitForge/);
 });
 
-/* ---------- Pro path: entitlements, license, support placeholders ---------- */
-// Test-only key vector (payload TESTKEY23456 + checksum); never shipped in UI/docs.
-const TEST_KEY = "HF-PRO-TEST-KEY2-3456-7GCB";
-
-test("entitlements: free is complete, Pro only adds extras", () => {
-  const free = Core.entitlements(Core.defaultState(new Date(2026, 11, 16, 12)));
-  assert.equal(free.plan, "free");
-  for (const f of Core.FEATURES.filter((x) => x.tier === "free"))
-    assert.equal(free.features[f.id], true, f.id + " must stay free");
-  for (const f of Core.FEATURES.filter((x) => x.tier === "pro"))
-    assert.equal(free.features[f.id], false, f.id + " is a Pro extra");
-  assert.ok(Core.FEATURES.some((f) => f.tier === "pro"), "Pro must add something real");
-  assert.equal(Core.hasFeature(Core.defaultState(), "noSuchFeature"), false);
-  assert.equal(Core.hasFeature(null, "habitTracking"), true);
-  const proState = { ...Core.defaultState(), pro: Core.activateLicense(TEST_KEY).pro };
-  const pro = Core.entitlements(proState);
-  assert.equal(pro.plan, "pro");
-  for (const f of Core.FEATURES) assert.equal(pro.features[f.id], true, f.id);
+/* ---------- Completely free: no plan, license, or feature lock ---------- */
+test("every feature is free for everyone, including legacy Pro state", () => {
+  for (const state of [Core.defaultState(), null, { pro: { plan: "pro", fingerprint: "3c99d8602778eb24", keyLast4: "7GCB" } }]) {
+    const ent = Core.entitlements(state);
+    assert.equal(ent.plan, "free");
+    for (const f of Core.FEATURES) {
+      assert.equal(f.tier, "free", f.id);
+      assert.equal(ent.features[f.id], true, f.id);
+      assert.equal(Core.hasFeature(state, f.id), true, f.id);
+    }
+  }
+  assert.equal(Core.hasFeature(null, "advancedInsights"), true);
+  assert.equal(Core.hasFeature(null, "extendedHeatmap"), true);
+  assert.equal(Core.hasFeature(null, "noSuchFeature"), false);
+  assert.equal(Core.validateLicenseKey, undefined);
+  assert.equal(Core.activateLicense, undefined);
+  assert.equal(Core.normalizeState({ habits: [{ name: "A" }], pro: { plan: "pro" } }).pro.plan, "free");
 });
 
-test("license key validation is local format + checksum, with clear reasons", () => {
-  assert.equal(Core.validateLicenseKey(TEST_KEY).ok, true);
-  assert.equal(Core.validateLicenseKey(TEST_KEY.toLowerCase().replace(/-/g, " ")).ok, true);
-  assert.equal(Core.validateLicenseKey(TEST_KEY.replace(/-/g, "")).normalized, TEST_KEY);
-  assert.equal(Core.validateLicenseKey("").reason, "empty");
-  assert.equal(Core.validateLicenseKey("hello").reason, "format");
-  assert.equal(Core.validateLicenseKey("HF-PRO-TEST-KEY2-3456").reason, "format");
-  assert.equal(Core.validateLicenseKey("HF-PRO-TEST-KEY2-3456-7GCX").reason, "checksum");
-  assert.equal(Core.validateLicenseKey("HF-PRO-TEST-KEY2-3456-7GCB0").reason, "format");
-  // Ambiguous characters I/O/0/1 are not in the key alphabet.
-  assert.equal(Core.validateLicenseKey("HF-PRO-TEST-KEYI-3456-7GCB").reason, "format");
-  assert.equal(Core.validateLicenseKey(null).reason, "empty");
-  assert.match(Core.validateLicenseKey("nope").message, /HF-PRO/);
-});
-
-test("activation stores only last group + fingerprint; hostile pro state resets to free", () => {
-  const result = Core.activateLicense(TEST_KEY, 1767225600000);
-  assert.equal(result.ok, true);
-  assert.equal(result.pro.plan, "pro");
-  assert.equal(result.pro.keyLast4, "7GCB");
-  assert.match(result.pro.fingerprint, /^[0-9a-f]{16}$/);
-  assert.ok(!JSON.stringify(result.pro).includes("TEST"), "full key must not be stored");
-  assert.equal(Core.activateLicense("HF-PRO-TEST-KEY2-3456-7GCX").ok, false);
-  const kept = Core.normalizeState({ habits: [{ name: "A" }], pro: result.pro });
-  assert.equal(kept.pro.plan, "pro");
-  for (const hostile of [
-    { plan: "pro" }, { plan: "pro", fingerprint: "x", keyLast4: "7GCB" },
-    { plan: "pro", fingerprint: "3c99d8602778eb24", keyLast4: "!!" },
-    { plan: "lifetime", fingerprint: "3c99d8602778eb24", keyLast4: "7GCB" },
-    "pro", null
-  ]) assert.equal(Core.normalizeState({ habits: [{ name: "A" }], pro: hostile }).pro.plan, "free");
-  assert.equal(Core.defaultState().pro.plan, "free");
-});
-
-test("backups never carry or import the Pro license", () => {
-  const state = { ...Core.defaultState(new Date(2026, 11, 16, 12)), pro: Core.activateLicense(TEST_KEY).pro };
+test("backups carry no plan or license state", () => {
+  const state = Core.defaultState(new Date(2026, 11, 16, 12));
   const exported = Core.exportState(state);
   assert.equal(exported.data.pro.plan, "free");
-  assert.ok(!JSON.stringify(exported).includes(state.pro.fingerprint));
-  const crafted = JSON.stringify({ habits: [{ name: "A" }], pro: Core.activateLicense(TEST_KEY).pro });
-  assert.equal(Core.parseImport(crafted).pro.plan, "free");
+  assert.equal(Core.parseImport(JSON.stringify({ habits: [{ name: "A" }], pro: { plan: "pro" } })).pro.plan, "free");
 });
 
-test("support config ships as honest placeholders: nothing buyable, no invented wallets", () => {
+test("support is voluntary only: no checkout, buy button, or invented wallets", () => {
   const cfg = Core.SUPPORT_CONFIG;
-  assert.equal(cfg.checkoutUrl, "");
+  assert.equal(cfg.checkoutUrl, undefined);
   assert.equal(cfg.sponsorUrl, "");
   assert.equal(cfg.crypto.enabled, false);
-  assert.equal(cfg.crypto.provider, "");
   assert.deepEqual([...cfg.crypto.wallets], []);
   const app = read("app.js");
-  assert.match(app, /SUPPORT_CONFIG/);
-  assert.match(app, /not available yet/);
-  assert.match(app, /no payment is taken/i);
-  assert.match(app, /not copy protection/);
+  assert.match(app, /Everything is free/);
+  assert.doesNotMatch(app, /Buy Pro|Activate Pro|license key ending|HF-PRO/);
   for (const f of ["core.js", "app.js", "README.md", "GUIDE.md", "guide.js"]) {
     const text = read(f);
     assert.doesNotMatch(text, /0x[0-9a-fA-F]{40}/, f + " must not contain a wallet address");
-    assert.doesNotMatch(text, /TEST-KEY2/, f + " must not ship the test key");
+    assert.doesNotMatch(text, /TEST-KEY2|HF-PRO-XXXX/, f + " must not ship a license key format");
   }
-  for (const f of ["README.md", "GUIDE.md", "guide.js"]) {
-    assert.match(read(f), /Pro cannot be bought yet/, f);
-    assert.match(read(f), /free( plan)? is (the complete|genuinely complete)/i, f);
-  }
+  for (const f of ["README.md", "GUIDE.md", "guide.js"])
+    assert.match(read(f), /free for everyone/i, f);
 });
 
 test("advanced insights summarize across habits and handle empty state", () => {

@@ -225,7 +225,7 @@
   /* ---------- Navigation with browser/Android back ---------- */
   const VIEWS = [
     ["today", "Today", "🔥"], ["habits", "Habits", "⛓"], ["calendar", "Calendar", "▦"],
-    ["stats", "Stats", "↗"], ["goals", "Goals", "◎"], ["pro", "Pro", "★"],
+    ["stats", "Stats", "↗"], ["goals", "Goals", "◎"], ["support", "Support", "★"],
     ["guide", "Guide", "?"], ["settings", "Settings", "⚙"]
   ];
   let view = "today";
@@ -302,7 +302,7 @@
     calendar: ["Calendar", "Tap any day to review or correct it."],
     stats: ["Statistics", "Tap a habit name to see its progress."],
     goals: ["Goals", "Targets that update from your check-ins."],
-    pro: ["Pro and support", "Free is complete. Pro adds extras and supports development."],
+    support: ["Support", "Every HabitForge feature is free for everyone."],
     guide: ["Guide", "Start here if anything is unclear."],
     settings: ["Settings", "Reminders, backup, and your data."]
   };
@@ -323,7 +323,7 @@
     if (banner) root.append(banner);
     renderReminderBar();
     if (detail) renderDetail(root, detail);
-    else ({ today: renderToday, habits: renderHabits, calendar: renderCalendar, stats: renderStats, goals: renderGoals, pro: renderPro, guide: renderGuide, settings: renderSettings })[view](root);
+    else ({ today: renderToday, habits: renderHabits, calendar: renderCalendar, stats: renderStats, goals: renderGoals, support: renderSupport, guide: renderGuide, settings: renderSettings })[view](root);
   }
   $("#backBtn").addEventListener("click", () => { if (detailHabitId) history.back(); });
   // Skip link: focus main without a #main fragment history entry.
@@ -681,13 +681,9 @@
     const days = state.checkins[habit.id] || {};
     const st = cachedStats(habit);
     root.append(habitCard(habit, Core.todayKey(), true, { plainTitle: true }));
-    const heatmapWeeks = Core.hasFeature(state, "extendedHeatmap") ? 52 : 26;
+    const heatmapWeeks = 52;
     root.append(h("section", { class: "card", style: "margin-top:14px" },
       h("h2", { class: "section", style: "margin-top:0" }, `Last ${heatmapWeeks} weeks`), heatmapEl(habit, heatmapWeeks),
-      heatmapWeeks === 26
-        ? h("p", { class: "meta" }, "Pro extends this heatmap to 52 weeks. ",
-            btn("See Pro", "small-btn", () => navigate("pro")))
-        : null,
       h("div", { class: "legend" },
         h("span", {}, h("i", { class: "heat l4", style: "display:inline-block" }), "Done"),
         h("span", {}, h("i", { class: "heat l3", style: "display:inline-block" }), "Partial"),
@@ -797,12 +793,9 @@
     })));
   }
 
-  /* ---------- Pro and support ----------
-     Free is the complete app; Pro adds extras only. No payment is taken
-     in the app: checkout, sponsor, and crypto details come from
-     Core.SUPPORT_CONFIG, which ships empty until A.R.J supplies real
-     public details, so those paths render as clearly unavailable
-     placeholders instead of fake buttons or invented addresses. */
+  /* ---------- Support ----------
+     Every feature is free for everyone. No payment is taken in the
+     app; voluntary support uses the official A.R.J donate page. */
   /* Free for everyone: which habits move together, in plain language. */
   function habitLinksCard() {
     const card = h("section", { class: "card", style: "margin-top:14px", "aria-label": "Habit links" },
@@ -937,14 +930,7 @@
 
   function advancedInsightsCard() {
     const card = h("section", { class: "card pro-card", style: "margin-top:14px", "aria-label": "Advanced insights" },
-      h("h2", { class: "section", style: "margin-top:0" }, "Advanced insights ",
-        h("span", { class: "badge streak" }, "Pro")));
-    if (!Core.hasFeature(state, "advancedInsights")) {
-      card.append(
-        h("p", { class: "meta" }, "Pro adds cross-habit insights: your best weekday overall, average habit strength, and your most consistent habit. Everything above stays free."),
-        h("div", { class: "card-actions" }, btn("See Pro and support", "gold-btn", () => navigate("pro"))));
-      return card;
-    }
+      h("h2", { class: "section", style: "margin-top:0" }, "Advanced insights"));
     const ins = Core.advancedInsights(state);
     if (!ins) {
       card.append(h("p", { class: "meta" }, "Create a habit and check in; insights will appear here."));
@@ -968,7 +954,7 @@
 
   /* A.R.J links, menu-only: the rail set shows only in the always-open
      desktop side menu. On phones the rail is the bottom nav (its set is
-     hidden), so the Pro support panel carries the one phone set -- a
+     hidden), so the Support panel carries the one phone set -- a
      clone of the rail set, shown only at phone widths by CSS, so
      exactly one set is visible in any state and no footer bar exists. */
   function arjPanelLinks() {
@@ -980,77 +966,21 @@
       h("p", { class: "arj-copy" }, "© A.R.J"));
   }
 
-  function renderPro(root) {
-    const ent = Core.entitlements(state);
-    const isPro = ent.plan === "pro";
-    const cfg = Core.SUPPORT_CONFIG;
-
-    const status = h("section", { class: "card pro-card", "aria-label": "Your plan" },
-      h("h2", { class: "section", style: "margin-top:0" }, isPro ? "HabitForge Pro is active" : "You are on the free plan"),
-      h("p", {}, isPro
-        ? `Pro is active on this device${ent.pro.activatedAt ? " since " + new Date(ent.pro.activatedAt).toLocaleDateString("en-US") : ""} (license key ending ${ent.pro.keyLast4}). Thank you for supporting HabitForge.`
-        : "The free plan is the complete habit tracker — habits, streaks, calendar, statistics, goals, reminders, and backup/export are all included, with no account and no ads. Pro only adds extras; nothing you use today is taken away."),
-      h("p", { class: "meta" }, cfg.checkoutUrl
-        ? "Pro is sold through the checkout page linked below. This app itself never takes or processes payment."
-        : "Pro cannot be bought yet: no Pro checkout is configured, so there is nothing to pay for Pro and no payment is taken here. To support A.R.J voluntarily, tap the coffee icon in the side menu on desktop, or in Support below on phones — it opens the official donate page (arj-donate.pages.dev). If A.R.J has already issued you a license key, you can activate it below."));
+  function renderSupport(root) {
+    const status = h("section", { class: "card pro-card", "aria-label": "Free for everyone" },
+      h("h2", { class: "section", style: "margin-top:0" }, "Everything is free"),
+      h("p", {}, "HabitForge is completely free for everyone — habits, streaks, calendar, 52-week heatmaps, statistics, advanced insights, goals, reminders, the Android widget, progress card, and backup/export are all included, with no account, no ads, no license key, and no locked features."));
     root.append(status);
-
-    const featureList = (tier) => h("ul", { class: "feature-list" },
-      Core.FEATURES.filter((f) => f.tier === tier).map((f) => h("li", {}, f.label)));
-    root.append(h("div", { class: "grid", style: "margin-top:14px" },
-      h("section", { class: "card", "aria-label": "Free plan includes" },
-        h("h2", { class: "section", style: "margin-top:0" }, "Free — included for everyone"), featureList("free")),
-      h("section", { class: "card pro-card", "aria-label": "Pro adds" },
-        h("h2", { class: "section", style: "margin-top:0" }, "Pro — adds on top"), featureList("pro"),
-        h("p", { class: "meta" }, "Pro also supports continued HabitForge development. © A.R.J. Further Pro extras may be added in future releases; they are not promised features of a key bought today."))));
-
-    // License activation: honest local-only validation.
-    const keyInput = h("input", {
-      type: "text", autocomplete: "off", autocapitalize: "characters", spellcheck: "false",
-      placeholder: "HF-PRO-XXXX-XXXX-XXXX-XXXX", "aria-label": "HabitForge Pro license key",
-      style: "flex:1 1 260px;min-width:0;text-transform:uppercase"
-    });
-    const keyStatus = h("p", { class: "meta", role: "status", "aria-live": "polite" });
-    const activate = () => {
-      const result = Core.activateLicense(keyInput.value);
-      if (!result.ok) {
-        keyStatus.textContent = result.message;
-        keyStatus.className = "meta pro-error";
-        keyInput.focus();
-        return;
-      }
-      state.pro = result.pro;
-      save(true);
-      render();
-      toast(result.message);
-    };
-    keyInput.addEventListener("keydown", (e) => { if (e.key === "Enter") activate(); });
-    const license = h("section", { class: "card", style: "margin-top:14px", "aria-label": "Activate a license key" },
-      h("h2", { class: "section", style: "margin-top:0" }, isPro ? "License key" : "Already have a license key?"),
-      h("p", { class: "meta" }, "Keys look like HF-PRO-XXXX-XXXX-XXXX-XXXX. Activation checks the key's format and checksum on this device only — no server, account, or network is involved, so it also works offline. That also means it is not copy protection, and HabitForge does not pretend otherwise. Your full key is never stored or included in backups; only its last group and a fingerprint are kept on this device."),
-      isPro
-        ? h("div", { class: "card-actions" },
-            btn("Remove Pro license from this device", "danger-btn", () =>
-              confirmAction("Remove the Pro license from this device? Your habits and history stay exactly as they are; you can re-enter the key later.", () => {
-                state.pro = Core.freePro(); save(true); render(); toast("Pro license removed. You are on the free plan; no data was changed.");
-              }, true, { confirm: "Remove license", cancel: "Keep Pro" })))
-        : h("div", {},
-            h("div", { class: "value-row" }, keyInput, btn("Activate Pro", "gold-btn", activate)),
-            keyStatus));
-    root.append(license);
-
-    // Support paths: real links only when configured, honest placeholders until then.
+    root.append(h("section", { class: "card", style: "margin-top:14px", "aria-label": "Included features" },
+      h("h2", { class: "section", style: "margin-top:0" }, "Included for everyone"),
+      h("ul", { class: "feature-list" }, Core.FEATURES.map((f) => h("li", {}, f.label)))));
     const support = h("section", { class: "card", style: "margin-top:14px", "aria-label": "Support HabitForge" },
-      h("h2", { class: "section", style: "margin-top:0" }, "Support HabitForge"));
-    const actions = h("div", { class: "card-actions" });
-    if (cfg.checkoutUrl) actions.append(h("a", { class: "gold-btn link-btn", href: cfg.checkoutUrl, target: "_blank", rel: "noopener noreferrer" }, "Buy Pro"));
-    else actions.append(btn("Buy Pro — not available yet", "gold-btn", () => {}, { disabled: true, "aria-disabled": "true" }));
-    support.append(h("p", { class: "meta" }, "To support A.R.J voluntarily, tap the coffee icon in the side menu on desktop, or in Support below on phones — it opens the official donate page (arj-donate.pages.dev). Pro checkout is not configured yet, so Pro cannot be bought here. If someone elsewhere claims to collect payment for HabitForge, treat it as a scam — never send money or crypto to any other address or page claiming to represent HabitForge or A.R.J."));
+      h("h2", { class: "section", style: "margin-top:0" }, "Support HabitForge"),
+      h("p", { class: "meta" }, "Support is entirely voluntary and never unlocks features. To support A.R.J, tap the coffee icon in the side menu on desktop, or in Support below on phones — it opens the official donate page (arj-donate.pages.dev). If someone elsewhere claims to collect payment for HabitForge, treat it as a scam — never send money or crypto to any other address or page claiming to represent HabitForge or A.R.J."));
     const panelLinks = arjPanelLinks();
     if (panelLinks) support.append(panelLinks);
-    support.append(actions,
-      h("p", { class: "meta" }, "Project page: ",
-        h("a", { href: REPO_URL, target: "_blank", rel: "noopener noreferrer" }, REPO_URL)));
+    support.append(h("p", { class: "meta" }, "Project page: ",
+      h("a", { href: REPO_URL, target: "_blank", rel: "noopener noreferrer" }, REPO_URL)));
     root.append(support);
   }
 
@@ -1283,7 +1213,7 @@
     root.append(widgetCard);
     const about = h("section", { class: "card", style: "margin-top:14px" },
       h("h2", { class: "section", style: "margin-top:0" }, "About"),
-      h("p", { class: "meta" }, "HabitForge 1.2.2 · FORGE · Copyright (c) A.R.J. All rights reserved. Installable on Android and Windows; works fully offline after installation."),
+      h("p", { class: "meta" }, "HabitForge 1.2.3 · FORGE · Copyright (c) A.R.J. All rights reserved. Installable on Android and Windows; works fully offline after installation."),
       h("p", { class: "meta" }, "Project page: ",
         h("a", { href: REPO_URL, target: "_blank", rel: "noopener noreferrer" }, REPO_URL)));
     // Install must be reachable on phones too, where the rail button is hidden.
@@ -1291,8 +1221,7 @@
     installHere.hidden = !installPrompt;
     installHere.id = "installBtnSettings";
     about.append(h("div", { class: "card-actions" }, installHere,
-      btn(Core.entitlements(state).plan === "pro" ? "Pro is active — view Pro and support" : "Free plan — view Pro and support",
-        "ghost-btn", () => navigate("pro"))));
+      btn("Everything is free — view Support", "ghost-btn", () => navigate("support"))));
     root.append(about);
   }
 
@@ -1668,7 +1597,7 @@
     openModal("Import backup — preview", h("div", {},
       h("p", {}, line("Backup file", inc)),
       h("p", {}, line("Current data", cur)),
-      h("p", { class: "meta" }, "Merge (recommended) keeps your current habit settings, goals, and settings, adds new habits and goals, and for the same habit and day keeps the newer check-in. Replace discards current data for the backup. Your Pro license stays on this device either way."),
+      h("p", { class: "meta" }, "Merge (recommended) keeps your current habit settings, goals, and settings, adds new habits and goals, and for the same habit and day keeps the newer check-in. Replace discards current data for the backup."),
       meta.droppedHabits || meta.droppedGoals || meta.droppedCheckins
         ? h("p", { class: "meta" }, `Warning: ${meta.droppedHabits} habit(s), ${meta.droppedGoals} goal(s) and ${meta.droppedCheckins || 0} check-in(s) in the file were invalid or over the limit and will be skipped.`)
         : null,

@@ -281,11 +281,11 @@ test("new features are free, version and docs agree, no author-credit text", () 
     assert.equal(Core.hasFeature(stateOf([]), id), true);
   }
   for (const f of ["package.json", "mobile/package.json", "desktop/package.json"])
-    assert.equal(JSON.parse(read(f)).version, "1.2.2", f);
+    assert.equal(JSON.parse(read(f)).version, "1.2.3", f);
   for (const f of ["README.md", "GUIDE.md", "guide.js", "app.js", "core.js", "index.html"]) {
     assert.ok(!/by A\.R\.J/i.test(read(f)), f + " has no author-credit text");
   }
-  assert.match(read("app.js"), /HabitForge 1\.2\.2/);
+  assert.match(read("app.js"), /HabitForge 1\.2\.3/);
   assert.match(read("CHANGELOG.md"), /## \[1\.2\.0\]/);
   assert.match(read("GUIDE.md"), /Home-screen widget/);
   assert.match(read("guide.js"), /Habit links/);

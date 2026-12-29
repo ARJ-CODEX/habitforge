@@ -9,17 +9,17 @@ Build habits with flexible schedules, forgiving streaks, grace and rest days, ca
 <!-- download-status:start -->
 ## Download
 
-**Current version:** 1.2.2 (2026-12-28)
+**Current version:** 1.2.3 (2026-12-29)
 
-**Official downloads:** [GitHub Releases](https://github.com/ARJ-CODEX/habitforge/releases) (tag `v1.2.2`)
+**Official downloads:** [GitHub Releases](https://github.com/ARJ-CODEX/habitforge/releases) (tag `v1.2.3`)
 
-Version 1.2.2 is a native Android release. © A.R.J. Download `HabitForge-1.2.2-android.apk` from the official GitHub Releases page above; it is signed with the A.R.J Android release key. There is no Web/PWA release.
+Version 1.2.3 is a native Android release. © A.R.J. Download `HabitForge-1.2.3-android.apk` from the official GitHub Releases page above; it is signed with the A.R.J Android release key. There is no Web/PWA release.
 
 ### Verify before installing
 
 - Download only from the official GitHub Releases page above.
 - Verify the SHA-256 checksum of every downloaded asset against `SHA256SUMS` published with this release before installing or running it; checksum verification does not replace code signing.
-- No Pro checkout is configured in this release and no payment is taken in the app. To support A.R.J voluntarily, use the coffee icon in the app or the official donate page: https://arj-donate.pages.dev. The free version is complete.
+- Every HabitForge feature is free for everyone, with no license key or locked features, and no payment is taken in the app. To support A.R.J voluntarily, use the coffee icon in the app or the official donate page: https://arj-donate.pages.dev.
 - See [CHANGELOG.md](CHANGELOG.md) for version history and update notes. Back up or export your data before updating when the app provides an export option.
 <!-- download-status:end -->
 
@@ -46,7 +46,7 @@ The same app can also be installed from a supporting browser via the in-app **In
 - Habits: yes/no, count with target and unit (8000 steps), duration (20 minutes), and avoid-type habits.
 - Schedules: every day, specific weekdays, N times per week, or every N days, each with a start date, cue, category, and optional reminder time.
 - Streaks that forgive: configurable grace days, deliberate rest/skip days, and a habit-strength score that decays gently instead of resetting to zero after one miss.
-- Calendar with per-day review and correction, 26-week heatmaps, 7/30/90-day completion rates, weekday patterns, current/best streaks, and milestones up to 365 days.
+- Calendar with per-day review and correction, 52-week heatmaps, 7/30/90-day completion rates, weekday patterns, current/best streaks, and milestones up to 365 days.
 - Goals for streaks, totals, or 30-day completion rate, with optional deadlines.
 - Up to four reminders per habit per day, each with its own snooze (max 3 per reminder) and dismiss, remembered across restarts; Android system-scheduled reminders for 14 days; cue chaining (a habit appears under "Next in your chain" on Today as soon as the habit before it is done); categories and filtering; archiving with history kept; starter templates and a daily note.
 - Android home-screen widget: up to four habits due today with streaks and one-tap check-in queued on the phone and applied when HabitForge next opens (tap again to cancel the queued check-in); a stale widget asks you to open the app instead of checking in the wrong day.
@@ -57,14 +57,12 @@ The same app can also be installed from a supporting browser via the in-app **In
 - First-run welcome that explains the sample habits (keep, remove, or create your own), helpful empty states with a clear next action on every screen, and a habit editor that shows only the fields your choices need.
 - Clear chain menu, Back/Close/Escape and Android/browser back support, unsaved-change confirmations, keyboard access, visible focus, large touch targets, and reduced-motion support.
 - Complete user guide inside the app and in [GUIDE.md](GUIDE.md).
-- Clear **Pro and support** screen: free is the complete app; Pro adds advanced insights and a 52-week heatmap. License-key activation is validated locally only (format + checksum, offline, no account); Pro checkout is an honest placeholder until A.R.J configures it — no payment is taken in the app; voluntary support goes through the coffee icon / official donate page (arj-donate.pages.dev).
+- Clear **Support** screen: every feature, including advanced insights and the 52-week heatmap, is free for everyone with no license key or locked features; voluntary support goes through the coffee icon / official donate page (arj-donate.pages.dev).
 - Distinct FORGE icon: a streak flame with a gold check core rising from a calendar whose day cells form a linked gold chain; framing and small-size proof in [docs/icon-framing.png](docs/icon-framing.png).
 
-## Free and Pro
+## Completely free
 
-HabitForge free is genuinely complete: habits, schedules, forgiving streaks, calendar, 26-week heatmaps, statistics with plain-language habit links, goals, up to four reminders per habit with cue chaining, the Android home-screen widget, the shareable progress card, and JSON/CSV export plus CSV import, offline with no account. **Pro** adds extras only — advanced cross-habit insights and a 52-week heatmap — and supports development. See the in-app **Pro** screen for the full comparison and your current plan.
-
-**Pro cannot be bought yet.** No Pro checkout is configured, so the Buy Pro button is a disabled placeholder and the app takes no payment. To support A.R.J voluntarily, use the coffee icon in the app or the official donate page (https://arj-donate.pages.dev). Do not send payment or crypto to any other address or page claiming to collect for HabitForge or A.R.J. If A.R.J issues you a license key (`HF-PRO-XXXX-XXXX-XXXX-XXXX`), activate it on the Pro screen: validation is local only (format + checksum, works offline, no server or account, not copy protection), the full key is never stored, and backups never carry the license. Architecture: `FEATURES`/`entitlements()` feature flags and `SUPPORT_CONFIG` (empty until the owner supplies public payment details) in `core.js`.
+Every HabitForge feature is free for everyone: habits, schedules, forgiving streaks, calendar, 52-week heatmaps, statistics with plain-language habit links, advanced cross-habit insights, goals, up to four reminders per habit with cue chaining, the Android home-screen widget, the shareable progress card, and JSON/CSV export plus CSV import, offline with no account. There is no Pro plan, license key, checkout, or locked feature. To support A.R.J voluntarily, use the coffee icon in the app or the official donate page (https://arj-donate.pages.dev). Do not send payment or crypto to any other address or page claiming to collect for HabitForge or A.R.J.
 
 ## Build from source
 

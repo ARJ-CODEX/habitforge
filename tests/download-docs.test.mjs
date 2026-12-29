@@ -6,17 +6,17 @@ test("download and version information is prominent and honest", () => {
   const readme = read("README.md"), guide = read("GUIDE.md"), inApp = read("guide.js");
   for (const text of [readme, guide]) {
     assert.ok(text.indexOf("## Download") >= 0 && text.indexOf("## Download") < 3000);
-    assert.ok(text.includes("Current version:** 1.2.2"));
+    assert.ok(text.includes("Current version:** 1.2.3"));
     assert.ok(text.includes("https://github.com/ARJ-CODEX/habitforge/releases"));
-    assert.ok(text.includes("HabitForge-1.2.2-android.apk"));
+    assert.ok(text.includes("HabitForge-1.2.3-android.apk"));
     assert.ok(text.includes("signed with the A.R.J Android release key"));
     assert.ok(text.includes("There is no Web/PWA release"));
     assert.ok(!text.includes("-web-pwa.zip"));
     assert.ok(text.includes("SHA-256") && text.includes("signing"));
     assert.ok(text.includes("CHANGELOG.md"));
-    assert.ok(text.includes("No Pro checkout"));
+    assert.ok(text.includes("no license key"));
   }
-  assert.ok(inApp.includes("Download") && inApp.includes("1.2.2") && inApp.includes("https://github.com/ARJ-CODEX/habitforge/releases"));
-  assert.ok(inApp.includes("HabitForge-1.2.2-android.apk") && inApp.includes("There is no Web/PWA release"));
+  assert.ok(inApp.includes("Download") && inApp.includes("1.2.3") && inApp.includes("https://github.com/ARJ-CODEX/habitforge/releases"));
+  assert.ok(inApp.includes("HabitForge-1.2.3-android.apk") && inApp.includes("There is no Web/PWA release"));
   assert.ok(!inApp.includes("-web-pwa.zip"));
 });

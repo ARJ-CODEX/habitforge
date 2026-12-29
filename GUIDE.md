@@ -5,17 +5,17 @@ HabitForge is an installable Android and Windows app. © A.R.J. It works offline
 <!-- download-status:start -->
 ## Download
 
-**Current version:** 1.2.2 (2026-12-28)
+**Current version:** 1.2.3 (2026-12-29)
 
-**Official downloads:** [GitHub Releases](https://github.com/ARJ-CODEX/habitforge/releases) (tag `v1.2.2`)
+**Official downloads:** [GitHub Releases](https://github.com/ARJ-CODEX/habitforge/releases) (tag `v1.2.3`)
 
-Version 1.2.2 is a native Android release. © A.R.J. Download `HabitForge-1.2.2-android.apk` from the official GitHub Releases page above; it is signed with the A.R.J Android release key. There is no Web/PWA release.
+Version 1.2.3 is a native Android release. © A.R.J. Download `HabitForge-1.2.3-android.apk` from the official GitHub Releases page above; it is signed with the A.R.J Android release key. There is no Web/PWA release.
 
 ### Verify before installing
 
 - Download only from the official GitHub Releases page above.
 - Verify the SHA-256 checksum of every downloaded asset against `SHA256SUMS` published with this release before installing or running it; checksum verification does not replace code signing.
-- No Pro checkout is configured in this release and no payment is taken in the app. To support A.R.J voluntarily, use the coffee icon in the app or the official donate page: https://arj-donate.pages.dev. The free version is complete.
+- Every HabitForge feature is free for everyone, with no license key or locked features, and no payment is taken in the app. To support A.R.J voluntarily, use the coffee icon in the app or the official donate page: https://arj-donate.pages.dev.
 - See [CHANGELOG.md](CHANGELOG.md) for version history and update notes. Back up or export your data before updating when the app provides an export option.
 <!-- download-status:end -->
 
@@ -51,7 +51,7 @@ A day is your local calendar day (midnight to midnight where you are); history i
 
 ## 6. Statistics and goals
 
-**Statistics** shows streaks, strength, last-7/30/90-day rates, totals, and 26-week heatmaps; tap a habit name for its weekday pattern. **Habit links** (free for everyone) compares finished days over the last 90 days and explains patterns in plain language — for example, how often you did one habit on days you did another, with the actual day counts. A link is only shown when there are at least 14 comparable days and a real difference, and it is a pattern to notice, never proof that one habit causes the other. Times-per-week habits are not paired day-by-day because their days off are part of the plan. **Create progress card** makes a shareable PNG image of your totals and longest streak on the device, with a preview first; notes are never included and nothing is sent anywhere until you share or download it yourself. **Goals** track a streak, total completions, or 30-day rate with an optional deadline, for one habit or for all habits together (best streak, all completions, or average 30-day rate). Milestones: 3, 7, 14, 21, 30, 50, 66, 100, 180, 365.
+**Statistics** shows streaks, strength, last-7/30/90-day rates, totals, and 52-week heatmaps; tap a habit name for its weekday pattern. **Habit links** (free for everyone) compares finished days over the last 90 days and explains patterns in plain language — for example, how often you did one habit on days you did another, with the actual day counts. A link is only shown when there are at least 14 comparable days and a real difference, and it is a pattern to notice, never proof that one habit causes the other. Times-per-week habits are not paired day-by-day because their days off are part of the plan. **Create progress card** makes a shareable PNG image of your totals and longest streak on the device, with a preview first; notes are never included and nothing is sent anywhere until you share or download it yourself. **Goals** track a streak, total completions, or 30-day rate with an optional deadline, for one habit or for all habits together (best streak, all completions, or average 30-day rate). Milestones: 3, 7, 14, 21, 30, 50, 66, 100, 180, 365.
 
 ## 7. Reminders and cue chaining
 
@@ -77,7 +77,7 @@ No account, no tracking, no network requirement. Data stays on the device; unins
 
 ## 11. Navigation and accessibility
 
-Chain menu: Today, Habits, Calendar, Stats, Goals, Pro, Guide, Settings. Each screen has one clear primary action, and empty screens explain what to do next. Back/Close buttons, Escape, and Android/browser back all work. Unsaved edits ask before discarding. Reduced motion, keyboard navigation, visible focus, and large touch targets are supported.
+Chain menu: Today, Habits, Calendar, Stats, Goals, Support, Guide, Settings. Each screen has one clear primary action, and empty screens explain what to do next. Back/Close buttons, Escape, and Android/browser back all work. Unsaved edits ask before discarding. Reduced motion, keyboard navigation, visible focus, and large touch targets are supported.
 
 ## 12. Troubleshooting
 
@@ -86,13 +86,11 @@ Chain menu: Today, Habits, Calendar, Stats, Goals, Pro, Guide, Settings. Each sc
 - **Import failed:** use a HabitForge JSON backup under 20 MB, or a CSV with a `habit` and `date` header column and `YYYY-MM-DD` dates. A newer-version backup needs a HabitForge update first.
 - **Install blocked:** Android — allow installs from the source once. Windows — verify the source before bypassing SmartScreen.
 
-## 13. Free, Pro, and support
+## 13. Free for everyone and support
 
-The **free plan is the complete habit tracker**: habits, schedules, streaks with grace and rest days, calendar, 26-week heatmaps, statistics with habit links, goals, up to four reminders per habit with cue chaining, the Android home-screen widget, the progress card, and JSON/CSV export plus CSV import are included for everyone, with no account and no ads. **Pro** only adds extras on top — advanced cross-habit insights in Statistics (best weekday overall, average habit strength, most consistent habit) and a 52-week heatmap on each habit — and supports continued development. © A.R.J. Nothing free is taken away if you never upgrade.
+**Every HabitForge feature is free for everyone**: habits, schedules, streaks with grace and rest days, calendar, 52-week heatmaps, statistics with habit links, advanced cross-habit insights, goals, up to four reminders per habit, cue chaining, the Android home-screen widget, the progress card, and JSON/CSV export plus CSV import are included, with no account, no ads, no license key, and no locked features. © A.R.J.
 
-Open **Pro** in the menu to see your current plan and the full free-versus-Pro list. **Pro cannot be bought yet:** no Pro checkout is configured, so the Buy Pro button is shown as "not available yet" and no payment is taken in the app. To support A.R.J voluntarily, tap the coffee icon in the side menu on desktop, or in Support below on phones — it opens the official donate page (arj-donate.pages.dev). If someone elsewhere claims to collect payment for HabitForge, treat it as a scam — never send money or crypto to any other address or page claiming to represent HabitForge or A.R.J.
-
-If A.R.J has already issued you a license key (`HF-PRO-XXXX-XXXX-XXXX-XXXX`), activate it on the **Pro** screen. Activation checks the key's format and checksum **on your device only** — no server, account, or network — so it works offline, and it is not copy protection. Your full key is never stored or included in backups; only its last group and a fingerprint stay on the device, and backups never carry the license, so re-enter the key after restoring on a new device. Removing the license, or staying free, never deletes your habits or history.
+Open **Support** in the menu to see the included-feature list. Support is entirely voluntary and never unlocks features. To support A.R.J voluntarily, tap the coffee icon in the side menu on desktop, or in Support below on phones — it opens the official donate page (arj-donate.pages.dev). If someone elsewhere claims to collect payment for HabitForge, treat it as a scam — never send money or crypto to any other address or page claiming to represent HabitForge or A.R.J.
 
 ## 14. Platform notes
 

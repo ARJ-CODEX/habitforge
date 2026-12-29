@@ -90,7 +90,7 @@ try {
   await wait(400);
   check("habit created", await evalJs(`document.body.textContent.includes('Drink water')`));
   // Navigate all views
-  for (const label of ["Habits", "Calendar", "Stats", "Goals", "Pro", "Guide", "Settings", "Today"]) {
+  for (const label of ["Habits", "Calendar", "Stats", "Goals", "Support", "Guide", "Settings", "Today"]) {
     await evalJs(`[...document.querySelectorAll('.nav-item')].find(b=>b.textContent.includes('${label}')).click()`);
     await wait(350);
     check(`view ${label} renders`, await evalJs(`document.querySelector('#view').children.length > 0`));
@@ -109,50 +109,21 @@ try {
   await wait(400);
   check("browser back works", await evalJs(`document.querySelector('#viewTitle').textContent.length > 0`));
 
-  // Pro path: honest placeholders, local license activation, gated extras, removal
+  // Completely free: advanced insights, 52-week heatmap, no license UI
   await evalJs(`[...document.querySelectorAll('.nav-item')].find(b=>b.textContent.includes('Stats')).click()`);
   await wait(350);
-  check("free Stats shows locked advanced insights with Pro link", await evalJs(`document.body.textContent.includes('Advanced insights') && document.body.textContent.includes('Everything above stays free')`));
-  await evalJs(`[...document.querySelectorAll('button')].find(b=>b.textContent==='See Pro and support').click()`);
+  check("advanced insights free for everyone", await evalJs(`document.body.textContent.includes('Best weekday overall') && document.body.textContent.includes('Most consistent habit')`));
+  await evalJs(`[...document.querySelectorAll('.nav-item')].find(b=>b.textContent.includes('Support')).click()`);
   await wait(350);
-  check("Pro screen shows free plan and complete-free promise", await evalJs(`document.body.textContent.includes('You are on the free plan') && document.body.textContent.includes('complete habit tracker')`));
-  check("Pro cannot be bought yet, placeholders disabled", await evalJs(`document.body.textContent.includes('Pro cannot be bought yet') && [...document.querySelectorAll('button')].filter(b=>b.disabled && b.textContent.includes('not available yet')).length === 1`));
-  check("no fake payment or wallet on Pro screen", await evalJs(`!/0x[0-9a-fA-F]{40}/.test(document.body.textContent) && document.body.textContent.includes('no payment is taken')`));
-  check("local-only validation explained honestly", await evalJs(`document.body.textContent.includes('not copy protection') && document.body.textContent.includes('never stored')`));
-  await shot("screenshot-pro.png");
-  await evalJs(`(()=>{const i=document.querySelector('input[aria-label="HabitForge Pro license key"]');i.value='HF-PRO-TEST-KEY2-3456-7GCX';})()`);
-  await evalJs(`[...document.querySelectorAll('button')].find(b=>b.textContent==='Activate Pro').click()`);
-  await wait(350);
-  check("bad checksum key rejected with clear error, still free", await evalJs(`document.body.textContent.includes('failed its checksum') && document.body.textContent.includes('You are on the free plan')`));
-  await evalJs(`(()=>{const i=document.querySelector('input[aria-label="HabitForge Pro license key"]');i.value='hf-pro-test-key2-3456-7gcb';})()`);
-  await evalJs(`[...document.querySelectorAll('button')].find(b=>b.textContent==='Activate Pro').click()`);
-  await wait(400);
-  check("valid key activates Pro, masked ending shown", await evalJs(`document.body.textContent.includes('HabitForge Pro is active') && document.body.textContent.includes('ending 7GCB') && !document.body.textContent.includes('TEST-KEY2')`));
-  await send("Page.reload"); await wait(2500);
-  await evalJs(`[...document.querySelectorAll('.nav-item')].find(b=>b.textContent.includes('Pro')).click()`);
-  await wait(350);
-  check("Pro persists after reload", await evalJs(`document.body.textContent.includes('HabitForge Pro is active')`));
-  await evalJs(`[...document.querySelectorAll('.nav-item')].find(b=>b.textContent.includes('Stats')).click()`);
-  await wait(350);
-  check("Pro unlocks advanced insights", await evalJs(`document.body.textContent.includes('Best weekday overall') && document.body.textContent.includes('Most consistent habit')`));
+  check("Support screen says everything is free", await evalJs(`document.body.textContent.includes('Everything is free') && document.body.textContent.includes('no locked features')`));
+  check("no Pro, checkout, or license UI", await evalJs(`!document.body.textContent.includes('Buy Pro') && !document.body.textContent.includes('Activate Pro') && !document.querySelector('input[aria-label*="license"]')`));
+  check("no fake payment or wallet on Support screen", await evalJs(`!/0x[0-9a-fA-F]{40}/.test(document.body.textContent)`));
+  await shot("screenshot-support.png");
   await evalJs(`[...document.querySelectorAll('.nav-item')].find(b=>b.textContent.includes('Today')).click()`);
   await wait(350);
   await evalJs(`document.querySelector('.habit-name').click()`);
   await wait(350);
-  check("Pro extends habit heatmap to 52 weeks", await evalJs(`document.body.textContent.includes('Last 52 weeks')`));
-  await evalJs(`document.querySelector('#backBtn').click()`);
-  await wait(300);
-  await evalJs(`[...document.querySelectorAll('.nav-item')].find(b=>b.textContent.includes('Pro')).click()`);
-  await wait(350);
-  await evalJs(`[...document.querySelectorAll('button')].find(b=>b.textContent.includes('Remove Pro license')).click()`);
-  await wait(350);
-  check("remove-license confirm promises data untouched", await evalJs(`document.body.textContent.includes('habits and history stay exactly as they are')`));
-  await evalJs(`[...document.querySelectorAll('.modal button')].find(b=>b.textContent==='Remove license').click()`);
-  await wait(400);
-  check("license removal returns to free, habits intact", await evalJs(`document.body.textContent.includes('You are on the free plan')`));
-  await evalJs(`[...document.querySelectorAll('.nav-item')].find(b=>b.textContent.includes('Today')).click()`);
-  await wait(350);
-  check("habits intact after license removal", await evalJs(`document.querySelectorAll('.card').length >= 2`));
+  check("52-week heatmap free for everyone", await evalJs(`document.body.textContent.includes('Last 52 weeks')`));
   // Hostile stored data reload
   await evalJs(`localStorage.setItem('habitforge.v1', JSON.stringify({habits:[{name:'<img src=x onerror=alert(1)>'}],checkins:{}}))`);
   await send("Page.reload"); await wait(1000);
@@ -167,10 +138,10 @@ try {
   check("no horizontal overflow mobile", await evalJs(`document.documentElement.scrollWidth <= innerWidth + 1`));
   await shot("screenshot-mobile.png");
 
-  await evalJs(`[...document.querySelectorAll('.nav-item')].find(b=>b.textContent.includes('Pro')).click()`);
+  await evalJs(`[...document.querySelectorAll('.nav-item')].find(b=>b.textContent.includes('Support')).click()`);
   await wait(400);
-  check("mobile Pro view renders, 8-item nav fits", await evalJs(`document.body.textContent.includes('You are on the free plan') && document.querySelectorAll('.nav-item').length === 8 && document.documentElement.scrollWidth <= innerWidth + 1`));
-  await shot("screenshot-pro-mobile.png");
+  check("mobile Support view renders, 8-item nav fits", await evalJs(`document.body.textContent.includes('Everything is free') && document.querySelectorAll('.nav-item').length === 8 && document.documentElement.scrollWidth <= innerWidth + 1`));
+  await shot("screenshot-support-mobile.png");
   check("service worker registered", await evalJs(`navigator.serviceWorker.getRegistration().then(r=>!!r)`));
   check("manifest linked", await evalJs(`!!document.querySelector('link[rel="manifest"]')`));
   // New-user workflow on mobile: remove samples, empty states, first habit, first goal
